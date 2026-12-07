@@ -5,8 +5,11 @@ import 'chess/chess_engine.dart';
 import 'game_engine.dart';
 import 'poker/poker_engine.dart';
 
-/// Фабрика авторитетных движков для всех четырёх игр.
-GameEngine createGameEngine(GameType type) {
+/// Фабрика авторитетных движков для всех поддерживаемых игр.
+GameEngine createGameEngine(
+  GameType type, {
+  Map<String, dynamic> options = const <String, dynamic>{},
+}) {
   switch (type) {
     case GameType.chess:
       return ChessEngine();

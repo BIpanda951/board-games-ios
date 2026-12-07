@@ -20,7 +20,10 @@ enum SessionPhase {
   inGame,
 }
 
-typedef GameEngineFactory = GameEngine Function(GameType gameType);
+typedef GameEngineFactory = GameEngine Function(
+  GameType gameType, {
+  Map<String, dynamic> options,
+});
 
 /// Центральный контроллер локальной сетевой сессии (лобби + авторитетный хост).
 class GameSessionController extends ChangeNotifier {
@@ -48,6 +51,7 @@ class GameSessionController extends ChangeNotifier {
 
   List<RoomInfo> _discoveredRooms = const <RoomInfo>[];
   Map<String, dynamic>? _currentSnapshot;
+  Map<String, dynamic> _gameOptions = <String, dynamic>{};
 
   String? _bannerNotice;
   String? _errorNotice;
@@ -70,6 +74,8 @@ class GameSessionController extends ChangeNotifier {
   int? get reconnectSecondsLeft => _reconnectSecondsLeft;
   List<RoomInfo> get discoveredRooms => _discoveredRooms;
   Map<String, dynamic>? get currentSnapshot => _currentSnapshot;
+  Map<String, dynamic> get gameOptions =>
+      Map<String, dynamic>.unmodifiable(_gameOptions);
   String? get bannerNotice => _bannerNotice;
   String? get errorNotice => _errorNotice;
   bool get incomingDrawOffer => _incomingDrawOffer;
@@ -207,6 +213,7 @@ class GameSessionController extends ChangeNotifier {
       return;
     }
     _selectedGame = game;
+    _gameOptions = <String, dynamic>{};
     notifyListeners();
 
     if (_hostServer != null) {
@@ -227,11 +234,20 @@ class GameSessionController extends ChangeNotifier {
     }
   }
 
+  void setGameOption(String key, dynamic value) {
+    if (!isHost) {
+      return;
+    }
+    _gameOptions[key] = value;
+    _sendLobbyStateToGuest();
+    notifyListeners();
+  }
+
   void startGame() {
     if (!isHost || !_guestConnected) {
       return;
     }
-    final engine = engineFactory(_selectedGame);
+    final engine = engineFactory(_selectedGame, options: _gameOptions);
     _engine = engine;
     _phase = SessionPhase.inGame;
     _clearRoundFlags();
@@ -276,6 +292,7 @@ class GameSessionController extends ChangeNotifier {
           'hostName': _hostName,
           'guestName': _guestName,
           'selectedGame': _selectedGame.wireName,
+          'options': _gameOptions,
           'inGame': _phase == SessionPhase.inGame,
         },
       ),
@@ -499,6 +516,10 @@ class GameSessionController extends ChangeNotifier {
         _selectedGame = GameType.fromWireName(
           message.payload['selectedGame'] as String?,
         );
+        final rawOptions = message.payload['options'];
+        if (rawOptions is Map<String, dynamic>) {
+          _gameOptions = Map<String, dynamic>.from(rawOptions);
+        }
         final inGame = message.payload['inGame'] == true;
         _phase = inGame ? SessionPhase.inGame : SessionPhase.joiningLobby;
         notifyListeners();

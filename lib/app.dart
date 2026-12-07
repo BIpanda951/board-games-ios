@@ -33,7 +33,7 @@ class BoardGamesApp extends StatelessWidget {
           return MaterialApp(
             title: 'Настольные игры по Wi-Fi',
             debugShowCheckedModeBanner: false,
-            theme: AppTheme.build(eInkMode: settings.eInkMode),
+            theme: AppTheme.build(themeMode: settings.themeMode),
             home: const HomeScreen(),
           );
         },

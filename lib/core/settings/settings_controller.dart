@@ -9,7 +9,7 @@ import 'app_settings.dart';
 class SettingsController extends ChangeNotifier {
   SettingsController()
       : _settings = AppSettings(
-          eInkMode: defaultEInkMode,
+          themeMode: defaultThemeMode,
           playerName: defaultDeviceName,
         );
 
@@ -20,16 +20,17 @@ class SettingsController extends ChangeNotifier {
   AppSettings _settings;
 
   AppSettings get settings => _settings;
+  AppThemeMode get themeMode => _settings.themeMode;
   bool get eInkMode => _settings.eInkMode;
   String get playerName => _settings.playerName;
 
   /// На Android (Digma Pro Moon 8) E-Ink режим включён по умолчанию.
-  /// На iOS (iPad) и Windows Desktop — выключен по умолчанию.
-  static bool get defaultEInkMode {
+  /// На iOS (iPad) и Windows Desktop — цветной режим по умолчанию.
+  static AppThemeMode get defaultThemeMode {
     if (kIsWeb) {
-      return false;
+      return AppThemeMode.color;
     }
-    return Platform.isAndroid;
+    return Platform.isAndroid ? AppThemeMode.eink : AppThemeMode.color;
   }
 
   static String get defaultDeviceName {
@@ -53,9 +54,11 @@ class SettingsController extends ChangeNotifier {
     _prefs = prefs;
 
     final savedEInk = prefs.getBool(_eInkKey);
-    final eInk = savedEInk ?? defaultEInkMode;
+    final mode = savedEInk != null
+        ? (savedEInk ? AppThemeMode.eink : AppThemeMode.color)
+        : defaultThemeMode;
     if (savedEInk == null) {
-      await prefs.setBool(_eInkKey, eInk);
+      await prefs.setBool(_eInkKey, mode == AppThemeMode.eink);
     }
 
     final savedName = prefs.getString(_playerNameKey);
@@ -66,19 +69,23 @@ class SettingsController extends ChangeNotifier {
       await prefs.setString(_playerNameKey, name);
     }
 
-    _settings = AppSettings(eInkMode: eInk, playerName: name);
+    _settings = AppSettings(themeMode: mode, playerName: name);
     notifyListeners();
   }
 
-  Future<void> setEInkMode(bool enabled) async {
-    if (_settings.eInkMode == enabled) {
+  Future<void> setThemeMode(AppThemeMode mode) async {
+    if (_settings.themeMode == mode) {
       return;
     }
-    _settings = _settings.copyWith(eInkMode: enabled);
+    _settings = _settings.copyWith(themeMode: mode);
     notifyListeners();
     final prefs = _prefs ?? await SharedPreferences.getInstance();
     _prefs = prefs;
-    await prefs.setBool(_eInkKey, enabled);
+    await prefs.setBool(_eInkKey, mode == AppThemeMode.eink);
+  }
+
+  Future<void> setEInkMode(bool enabled) {
+    return setThemeMode(enabled ? AppThemeMode.eink : AppThemeMode.color);
   }
 
   Future<void> setPlayerName(String rawName) async {
