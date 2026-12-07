@@ -2,22 +2,32 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
-import '../../core/theme/app_theme.dart';
+import '../../core/widgets/board_hud_bar.dart';
 import 'checkers_models.dart';
 import 'checkers_painters.dart';
 
-/// Адаптивный экран русских шашек с серийным взятием и автоориентацией.
+/// Виджет русских шашек строго по компоновке Lidraughts / Lichess.
 class CheckersView extends StatefulWidget {
   const CheckersView({
     super.key,
     required this.snapshot,
     required this.eInkMode,
     required this.onAction,
+    this.myName = 'Вы',
+    this.opponentName = 'Соперник',
+    this.onResign,
+    this.onOfferDraw,
+    this.onOpenMenu,
   });
 
   final Map<String, dynamic> snapshot;
   final bool eInkMode;
   final void Function(Map<String, dynamic> action) onAction;
+  final String myName;
+  final String opponentName;
+  final VoidCallback? onResign;
+  final VoidCallback? onOfferDraw;
+  final VoidCallback? onOpenMenu;
 
   @override
   State<CheckersView> createState() => _CheckersViewState();
@@ -25,6 +35,7 @@ class CheckersView extends StatefulWidget {
 
 class _CheckersViewState extends State<CheckersView> {
   CheckerPos? _selected;
+  bool _manualFlip = false;
 
   @override
   void didUpdateWidget(covariant CheckersView oldWidget) {
@@ -94,7 +105,7 @@ class _CheckersViewState extends State<CheckersView> {
         return;
       }
       if (activeChainPos != null) {
-        return; // В серии взятий нельзя переключаться на другую шашку
+        return;
       }
       if (effectiveSelected == pos) {
         setState(() => _selected = null);
@@ -120,7 +131,9 @@ class _CheckersViewState extends State<CheckersView> {
     final statusText = (widget.snapshot['statusText'] as String?) ?? '';
     final isGameOver = widget.snapshot['isGameOver'] == true;
     final mustCapture = widget.snapshot['mustCapture'] == true;
-    final flipped = myColor == CheckerColor.black;
+
+    final baseFlipped = myColor == CheckerColor.black;
+    final flipped = _manualFlip ? !baseFlipped : baseFlipped;
 
     final chainMap = widget.snapshot['activeChainPos'] as Map<String, dynamic>?;
     final activeChainPos = chainMap != null
@@ -128,9 +141,11 @@ class _CheckersViewState extends State<CheckersView> {
         : null;
     final selected = activeChainPos ?? _selected;
 
-    final capturedInChain = (widget.snapshot['capturedInChain'] as List<dynamic>? ?? const <dynamic>[])
-        .map((e) => CheckerPos(e['row'] as int, e['col'] as int))
-        .toSet();
+    final capturedInChain =
+        (widget.snapshot['capturedInChain'] as List<dynamic>? ??
+                const <dynamic>[])
+            .map((e) => CheckerPos(e['row'] as int, e['col'] as int))
+            .toSet();
 
     final lastFromMap = widget.snapshot['lastFrom'] as Map<String, dynamic>?;
     final lastToMap = widget.snapshot['lastTo'] as Map<String, dynamic>?;
@@ -146,150 +161,155 @@ class _CheckersViewState extends State<CheckersView> {
         ? (legalSteps[selected.key]?.toSet() ?? const <CheckerPos>{})
         : const <CheckerPos>{};
 
+    var whiteCount = 0;
+    var blackCount = 0;
+    for (var r = 0; r < 8; r++) {
+      for (var c = 0; c < 8; c++) {
+        final p = board[r][c];
+        if (p != null) {
+          if (p.color == CheckerColor.white) {
+            whiteCount += 1;
+          } else {
+            blackCount += 1;
+          }
+        }
+      }
+    }
+
+    final oppColor = myColor.opposite;
+    final myCount = myColor == CheckerColor.white ? whiteCount : blackCount;
+    final oppCount = oppColor == CheckerColor.white ? whiteCount : blackCount;
+
+    final myBadge = isGameOver
+        ? statusText
+        : (mustCapture && turn == myColor ? 'БОЙ' : null);
+
     return LayoutBuilder(
       builder: (context, constraints) {
-        final isWide = constraints.maxWidth > constraints.maxHeight * 1.15 &&
-            constraints.maxWidth >= 600;
-
-        final infoPanel = Container(
-          padding: const EdgeInsets.all(10),
-          decoration: BoxDecoration(
-            color: widget.eInkMode ? AppTheme.eInkBackground : Colors.white,
-            borderRadius: BorderRadius.circular(8),
-            border: Border.all(
-              color: widget.eInkMode
-                  ? AppTheme.eInkForeground
-                  : AppTheme.standardBorder,
-              width: widget.eInkMode ? 2 : 1,
-            ),
-          ),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: <Widget>[
-              Text(
-                statusText,
-                style: const TextStyle(
-                  fontSize: 15,
-                  fontWeight: FontWeight.w800,
-                ),
-              ),
-              const SizedBox(height: 4),
-              Text(
-                'Вы играете за: ${myColor.russianTitle}',
-                style: const TextStyle(
-                  fontSize: 13,
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-              if (mustCapture && myColor == turn && !isGameOver) ...<Widget>[
-                const SizedBox(height: 6),
-                const Text(
-                  'Обязательное взятие!',
-                  style: TextStyle(fontSize: 13, fontWeight: FontWeight.w800),
-                ),
-              ],
-            ],
-          ),
+        const hudReserve = 128.0;
+        final boardSide = math.max(
+          180.0,
+          math.min(constraints.maxWidth - 8, constraints.maxHeight - hudReserve),
         );
 
-        final maxBoardSide = isWide
-            ? math.min(constraints.maxHeight - 16, constraints.maxWidth - 260)
-            : math.min(constraints.maxWidth - 16, constraints.maxHeight - 116);
-        final boardSide = math.max(200.0, maxBoardSide);
-
-        final boardWidget = Center(
-          child: Container(
-            width: boardSide,
-            height: boardSide,
-            decoration: BoxDecoration(
-              border: Border.all(
-                color: widget.eInkMode
-                    ? AppTheme.eInkForeground
-                    : const Color(0xFF4E342E),
-                width: 2,
-              ),
-            ),
-            child: Stack(
-              children: <Widget>[
-                CustomPaint(
-                  size: Size.square(boardSide),
-                  painter: CheckersBoardPainter(
+        return Center(
+          child: SizedBox(
+            width: math.max(boardSide, math.min(constraints.maxWidth - 8, 560)),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 4),
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: <Widget>[
+                  BoardPlayerStrip(
+                    name: '${widget.opponentName} (${oppColor.russianTitle})',
+                    isTurn: !isGameOver && turn == oppColor,
                     eInkMode: widget.eInkMode,
-                    flipped: flipped,
-                    selectedSquare: selected,
-                    lastFrom: lastFrom,
-                    lastTo: lastTo,
-                    legalTargets: legalTargets,
-                  ),
-                ),
-                GridView.builder(
-                  physics: const NeverScrollableScrollPhysics(),
-                  padding: EdgeInsets.zero,
-                  gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-                    crossAxisCount: 8,
-                  ),
-                  itemCount: 64,
-                  itemBuilder: (context, index) {
-                    final vr = index ~/ 8;
-                    final vc = index % 8;
-                    final r = flipped ? 7 - vr : vr;
-                    final c = flipped ? 7 - vc : vc;
-                    final pos = CheckerPos(r, c);
-                    final piece = board[r][c];
-                    return GestureDetector(
-                      behavior: HitTestBehavior.opaque,
-                      onTap: () => _onSquareTap(
-                        pos,
-                        board,
-                        myColor,
-                        turn,
-                        isGameOver,
-                        activeChainPos,
-                        legalSteps,
+                    trailing: Text(
+                      '$oppCount шт.',
+                      style: const TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w700,
                       ),
-                      child: piece == null
-                          ? const SizedBox.expand()
-                          : Padding(
-                              padding: const EdgeInsets.all(2),
-                              child: CustomPaint(
-                                painter: CheckerPiecePainter(
-                                  piece: piece,
-                                  eInkMode: widget.eInkMode,
-                                  isCapturedInChain:
-                                      capturedInChain.contains(pos),
-                                ),
+                    ),
+                  ),
+                  const SizedBox(height: 4),
+                  Container(
+                    width: boardSide,
+                    height: boardSide,
+                    decoration: BoxDecoration(
+                      border: Border.all(
+                        color: widget.eInkMode
+                            ? Colors.black
+                            : const Color(0xFF4E342E),
+                        width: 2,
+                      ),
+                    ),
+                    child: Stack(
+                      children: <Widget>[
+                        CustomPaint(
+                          size: Size.square(boardSide),
+                          painter: CheckersBoardPainter(
+                            eInkMode: widget.eInkMode,
+                            flipped: flipped,
+                            selectedSquare: selected,
+                            lastFrom: lastFrom,
+                            lastTo: lastTo,
+                            legalTargets: legalTargets,
+                          ),
+                        ),
+                        GridView.builder(
+                          physics: const NeverScrollableScrollPhysics(),
+                          padding: EdgeInsets.zero,
+                          gridDelegate:
+                              const SliverGridDelegateWithFixedCrossAxisCount(
+                            crossAxisCount: 8,
+                          ),
+                          itemCount: 64,
+                          itemBuilder: (context, index) {
+                            final vr = index ~/ 8;
+                            final vc = index % 8;
+                            final r = flipped ? 7 - vr : vr;
+                            final c = flipped ? 7 - vc : vc;
+                            final pos = CheckerPos(r, c);
+                            final piece = board[r][c];
+                            return GestureDetector(
+                              behavior: HitTestBehavior.opaque,
+                              onTap: () => _onSquareTap(
+                                pos,
+                                board,
+                                myColor,
+                                turn,
+                                isGameOver,
+                                activeChainPos,
+                                legalSteps,
                               ),
-                            ),
-                    );
-                  },
-                ),
-              ],
+                              child: piece == null
+                                  ? const SizedBox.expand()
+                                  : Padding(
+                                      padding: const EdgeInsets.all(2),
+                                      child: CustomPaint(
+                                        painter: CheckerPiecePainter(
+                                          piece: piece,
+                                          eInkMode: widget.eInkMode,
+                                          isCapturedInChain:
+                                              capturedInChain.contains(pos),
+                                        ),
+                                      ),
+                                    ),
+                            );
+                          },
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 4),
+                  BoardPlayerStrip(
+                    name: '${widget.myName} (${myColor.russianTitle})',
+                    isTurn: !isGameOver && turn == myColor,
+                    eInkMode: widget.eInkMode,
+                    statusBadge: myBadge,
+                    trailing: Text(
+                      '$myCount шт.',
+                      style: const TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 4),
+                  BoardActionIconBar(
+                    eInkMode: widget.eInkMode,
+                    isGameOver: isGameOver,
+                    supportsDrawOffer: true,
+                    onResign: widget.onResign,
+                    onOfferDraw: widget.onOfferDraw,
+                    onFlipBoard: () =>
+                        setState(() => _manualFlip = !_manualFlip),
+                    onOpenMenu: widget.onOpenMenu,
+                  ),
+                ],
+              ),
             ),
-          ),
-        );
-
-        if (isWide) {
-          return Padding(
-            padding: const EdgeInsets.all(8),
-            child: Row(
-              children: <Widget>[
-                Expanded(child: boardWidget),
-                const SizedBox(width: 12),
-                SizedBox(width: 240, child: infoPanel),
-              ],
-            ),
-          );
-        }
-
-        return Padding(
-          padding: const EdgeInsets.all(8),
-          child: Column(
-            children: <Widget>[
-              infoPanel,
-              const SizedBox(height: 8),
-              Expanded(child: boardWidget),
-            ],
           ),
         );
       },

@@ -230,10 +230,9 @@ class _GameScreenState extends State<GameScreen> {
                         child: Text('Загрузка состояния игры...'),
                       )
                     : _buildGameView(
-                        session.selectedGame,
+                        session,
                         snapshot,
                         eInk,
-                        session.sendGameAction,
                       ),
               ),
               if (isGameOver && !session.opponentLeftLobby)
@@ -285,35 +284,66 @@ class _GameScreenState extends State<GameScreen> {
   }
 
   Widget _buildGameView(
-    GameType game,
+    GameSessionController session,
     Map<String, dynamic> snapshot,
     bool eInk,
-    void Function(Map<String, dynamic> action) onAction,
   ) {
-    switch (game) {
+    final myName = session.isHost ? session.hostName : session.guestName;
+    final opponentName = session.isHost ? session.guestName : session.hostName;
+    final safeMy = myName.trim().isEmpty ? 'Вы' : myName;
+    final safeOpp = opponentName.trim().isEmpty ? 'Соперник' : opponentName;
+    final isGameOver = snapshot['isGameOver'] == true;
+
+    void openMenu() {
+      showGamePauseMenu(
+        context: context,
+        eInkMode: eInk,
+        isHost: session.isHost,
+        supportsDrawOffer: session.selectedGame.supportsDrawOffer,
+        isGameOver: isGameOver,
+        onOfferDraw: () => session.offerDraw(),
+        onResign: () => session.resign(),
+        onSwitchGame: () => session.returnToLobby(),
+        onExitRoom: _confirmAndExit,
+      );
+    }
+
+    switch (session.selectedGame) {
       case GameType.chess:
         return ChessView(
           snapshot: snapshot,
           eInkMode: eInk,
-          onAction: onAction,
+          myName: safeMy,
+          opponentName: safeOpp,
+          onAction: session.sendGameAction,
+          onResign: () => session.resign(),
+          onOfferDraw: () => session.offerDraw(),
+          onOpenMenu: openMenu,
         );
       case GameType.checkers:
         return CheckersView(
           snapshot: snapshot,
           eInkMode: eInk,
-          onAction: onAction,
+          myName: safeMy,
+          opponentName: safeOpp,
+          onAction: session.sendGameAction,
+          onResign: () => session.resign(),
+          onOfferDraw: () => session.offerDraw(),
+          onOpenMenu: openMenu,
         );
       case GameType.battleship:
         return BattleshipView(
           snapshot: snapshot,
           eInkMode: eInk,
-          onAction: onAction,
+          onAction: session.sendGameAction,
         );
       case GameType.poker:
         return PokerView(
           snapshot: snapshot,
           eInkMode: eInk,
-          onAction: onAction,
+          myName: safeMy,
+          opponentName: safeOpp,
+          onAction: session.sendGameAction,
         );
     }
   }

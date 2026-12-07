@@ -3,21 +3,33 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
 import '../../core/theme/app_theme.dart';
+import '../../core/widgets/board_hud_bar.dart';
 import 'chess_models.dart';
 import 'chess_painters.dart';
 
-/// Адаптивный виджет шахмат с автоориентацией и управлением нажатием (tap-to-select -> tap-to-move).
+/// Виджет шахмат строго по компоновке Lichess:
+/// максимальная доска 8×8, 1 строка соперника сверху, 1 строка игрока и ряд иконок снизу.
 class ChessView extends StatefulWidget {
   const ChessView({
     super.key,
     required this.snapshot,
     required this.eInkMode,
     required this.onAction,
+    this.myName = 'Вы',
+    this.opponentName = 'Соперник',
+    this.onResign,
+    this.onOfferDraw,
+    this.onOpenMenu,
   });
 
   final Map<String, dynamic> snapshot;
   final bool eInkMode;
   final void Function(Map<String, dynamic> action) onAction;
+  final String myName;
+  final String opponentName;
+  final VoidCallback? onResign;
+  final VoidCallback? onOfferDraw;
+  final VoidCallback? onOpenMenu;
 
   @override
   State<ChessView> createState() => _ChessViewState();
@@ -25,6 +37,7 @@ class ChessView extends StatefulWidget {
 
 class _ChessViewState extends State<ChessView> {
   BoardPos? _selected;
+  bool _manualFlip = false;
 
   @override
   void didUpdateWidget(covariant ChessView oldWidget) {
@@ -78,7 +91,8 @@ class _ChessViewState extends State<ChessView> {
         return;
       }
 
-      final originMoves = legalMoves[selected.key] ?? const <Map<String, dynamic>>[];
+      final originMoves =
+          legalMoves[selected.key] ?? const <Map<String, dynamic>>[];
       final matching = originMoves
           .where((m) => m['toRow'] == pos.row && m['toCol'] == pos.col)
           .toList(growable: false);
@@ -131,7 +145,7 @@ class _ChessViewState extends State<ChessView> {
             return InkWell(
               onTap: () => Navigator.of(ctx).pop(type.wireName),
               child: Container(
-                padding: const EdgeInsets.all(8),
+                padding: const EdgeInsets.all(6),
                 decoration: BoxDecoration(
                   border: Border.all(
                     color: widget.eInkMode
@@ -139,14 +153,14 @@ class _ChessViewState extends State<ChessView> {
                         : AppTheme.standardBorder,
                     width: widget.eInkMode ? 2 : 1,
                   ),
-                  borderRadius: BorderRadius.circular(8),
+                  borderRadius: BorderRadius.circular(6),
                 ),
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   children: <Widget>[
                     SizedBox(
-                      width: 44,
-                      height: 44,
+                      width: 40,
+                      height: 40,
                       child: CustomPaint(
                         painter: ChessPiecePainter(
                           piece: ChessPiece(color, type),
@@ -154,11 +168,11 @@ class _ChessViewState extends State<ChessView> {
                         ),
                       ),
                     ),
-                    const SizedBox(height: 4),
+                    const SizedBox(height: 2),
                     Text(
                       type.russianTitle,
                       style: const TextStyle(
-                        fontSize: 12,
+                        fontSize: 11,
                         fontWeight: FontWeight.w700,
                       ),
                     ),
@@ -181,7 +195,9 @@ class _ChessViewState extends State<ChessView> {
     final isGameOver = widget.snapshot['isGameOver'] == true;
     final inCheckColor = widget.snapshot['inCheckColor'] as String?;
     final legalMoves = _parseLegalMoves();
-    final flipped = myColor == ChessColor.black;
+
+    final baseFlipped = myColor == ChessColor.black;
+    final flipped = _manualFlip ? !baseFlipped : baseFlipped;
 
     final rawLast = widget.snapshot['lastMove'] as Map<String, dynamic>?;
     final lastMove = rawLast != null ? ChessMove.fromJson(rawLast) : null;
@@ -216,121 +232,148 @@ class _ChessViewState extends State<ChessView> {
       }
     }
 
-    final capturedByWhite = (widget.snapshot['capturedByWhite'] as List<dynamic>? ?? const <dynamic>[])
-        .map((e) => ChessPiece.fromJson(e as Map<String, dynamic>))
-        .toList(growable: false);
-    final capturedByBlack = (widget.snapshot['capturedByBlack'] as List<dynamic>? ?? const <dynamic>[])
-        .map((e) => ChessPiece.fromJson(e as Map<String, dynamic>))
-        .toList(growable: false);
+    final capturedByWhite =
+        (widget.snapshot['capturedByWhite'] as List<dynamic>? ??
+                const <dynamic>[])
+            .map((e) => ChessPiece.fromJson(e as Map<String, dynamic>))
+            .toList(growable: false);
+    final capturedByBlack =
+        (widget.snapshot['capturedByBlack'] as List<dynamic>? ??
+                const <dynamic>[])
+            .map((e) => ChessPiece.fromJson(e as Map<String, dynamic>))
+            .toList(growable: false);
+
+    final myCaptured =
+        myColor == ChessColor.white ? capturedByWhite : capturedByBlack;
+    final oppCaptured =
+        myColor == ChessColor.white ? capturedByBlack : capturedByWhite;
+
+    final oppColor = myColor.opposite;
+    final oppCheck = inCheckColor == oppColor.wireName ? 'ШАХ' : null;
+    final myCheck = isGameOver
+        ? statusText
+        : (inCheckColor == myColor.wireName ? 'ШАХ' : null);
 
     return LayoutBuilder(
       builder: (context, constraints) {
-        final isWide = constraints.maxWidth > constraints.maxHeight * 1.15 &&
-            constraints.maxWidth >= 600;
-
-        final infoPanel = _ChessInfoPanel(
-          statusText: statusText,
-          myColor: myColor,
-          capturedTop: flipped ? capturedByBlack : capturedByWhite,
-          capturedBottom: flipped ? capturedByWhite : capturedByBlack,
-          eInkMode: widget.eInkMode,
+        // Резервируем место строго под две тонкие строки (36+36) и панель иконок (40) + отступы
+        const hudReserve = 128.0;
+        final boardSide = math.max(
+          180.0,
+          math.min(constraints.maxWidth - 8, constraints.maxHeight - hudReserve),
         );
 
-        final maxBoardSide = isWide
-            ? math.min(constraints.maxHeight - 16, constraints.maxWidth - 260)
-            : math.min(constraints.maxWidth - 16, constraints.maxHeight - 132);
-        final boardSide = math.max(200.0, maxBoardSide);
-
-        final boardWidget = Center(
-          child: Container(
-            width: boardSide,
-            height: boardSide,
-            decoration: BoxDecoration(
-              border: Border.all(
-                color: widget.eInkMode
-                    ? AppTheme.eInkForeground
-                    : const Color(0xFF4E342E),
-                width: widget.eInkMode ? 2 : 2,
+        return Center(
+          child: SizedBox(
+            width: math.max(boardSide, math.min(constraints.maxWidth - 8, 560)),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 4),
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: <Widget>[
+                  BoardPlayerStrip(
+                    name: '${widget.opponentName} (${oppColor.russianTitle})',
+                    isTurn: !isGameOver && turn == oppColor,
+                    eInkMode: widget.eInkMode,
+                    statusBadge: oppCheck,
+                    trailing: _MiniCapturedStrip(
+                      pieces: oppCaptured,
+                      eInkMode: widget.eInkMode,
+                    ),
+                  ),
+                  const SizedBox(height: 4),
+                  Container(
+                    width: boardSide,
+                    height: boardSide,
+                    decoration: BoxDecoration(
+                      border: Border.all(
+                        color: widget.eInkMode
+                            ? Colors.black
+                            : const Color(0xFF4E342E),
+                        width: 2,
+                      ),
+                    ),
+                    child: Stack(
+                      children: <Widget>[
+                        CustomPaint(
+                          size: Size.square(boardSide),
+                          painter: ChessBoardGridPainter(
+                            eInkMode: widget.eInkMode,
+                            flipped: flipped,
+                            selectedSquare: _selected,
+                            lastMoveFrom: lastMove?.from,
+                            lastMoveTo: lastMove?.to,
+                            checkSquare: checkSquare,
+                            legalTargets: legalTargets,
+                            occupiedSquares: occupied,
+                          ),
+                        ),
+                        GridView.builder(
+                          physics: const NeverScrollableScrollPhysics(),
+                          padding: EdgeInsets.zero,
+                          gridDelegate:
+                              const SliverGridDelegateWithFixedCrossAxisCount(
+                            crossAxisCount: 8,
+                          ),
+                          itemCount: 64,
+                          itemBuilder: (context, index) {
+                            final vr = index ~/ 8;
+                            final vc = index % 8;
+                            final r = flipped ? 7 - vr : vr;
+                            final c = flipped ? 7 - vc : vc;
+                            final piece = board[r][c];
+                            return GestureDetector(
+                              behavior: HitTestBehavior.opaque,
+                              onTap: () => _handleSquareTap(
+                                BoardPos(r, c),
+                                board,
+                                myColor,
+                                turn,
+                                isGameOver,
+                                legalMoves,
+                              ),
+                              child: piece == null
+                                  ? const SizedBox.expand()
+                                  : Padding(
+                                      padding: const EdgeInsets.all(2),
+                                      child: CustomPaint(
+                                        painter: ChessPiecePainter(
+                                          piece: piece,
+                                          eInkMode: widget.eInkMode,
+                                        ),
+                                      ),
+                                    ),
+                            );
+                          },
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 4),
+                  BoardPlayerStrip(
+                    name: '${widget.myName} (${myColor.russianTitle})',
+                    isTurn: !isGameOver && turn == myColor,
+                    eInkMode: widget.eInkMode,
+                    statusBadge: myCheck,
+                    trailing: _MiniCapturedStrip(
+                      pieces: myCaptured,
+                      eInkMode: widget.eInkMode,
+                    ),
+                  ),
+                  const SizedBox(height: 4),
+                  BoardActionIconBar(
+                    eInkMode: widget.eInkMode,
+                    isGameOver: isGameOver,
+                    supportsDrawOffer: true,
+                    onResign: widget.onResign,
+                    onOfferDraw: widget.onOfferDraw,
+                    onFlipBoard: () =>
+                        setState(() => _manualFlip = !_manualFlip),
+                    onOpenMenu: widget.onOpenMenu,
+                  ),
+                ],
               ),
             ),
-            child: Stack(
-              children: <Widget>[
-                CustomPaint(
-                  size: Size.square(boardSide),
-                  painter: ChessBoardGridPainter(
-                    eInkMode: widget.eInkMode,
-                    flipped: flipped,
-                    selectedSquare: _selected,
-                    lastMoveFrom: lastMove?.from,
-                    lastMoveTo: lastMove?.to,
-                    checkSquare: checkSquare,
-                    legalTargets: legalTargets,
-                    occupiedSquares: occupied,
-                  ),
-                ),
-                GridView.builder(
-                  physics: const NeverScrollableScrollPhysics(),
-                  padding: EdgeInsets.zero,
-                  gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-                    crossAxisCount: 8,
-                  ),
-                  itemCount: 64,
-                  itemBuilder: (context, index) {
-                    final vr = index ~/ 8;
-                    final vc = index % 8;
-                    final r = flipped ? 7 - vr : vr;
-                    final c = flipped ? 7 - vc : vc;
-                    final piece = board[r][c];
-                    return GestureDetector(
-                      behavior: HitTestBehavior.opaque,
-                      onTap: () => _handleSquareTap(
-                        BoardPos(r, c),
-                        board,
-                        myColor,
-                        turn,
-                        isGameOver,
-                        legalMoves,
-                      ),
-                      child: piece == null
-                          ? const SizedBox.expand()
-                          : Padding(
-                              padding: const EdgeInsets.all(2),
-                              child: CustomPaint(
-                                painter: ChessPiecePainter(
-                                  piece: piece,
-                                  eInkMode: widget.eInkMode,
-                                ),
-                              ),
-                            ),
-                    );
-                  },
-                ),
-              ],
-            ),
-          ),
-        );
-
-        if (isWide) {
-          return Padding(
-            padding: const EdgeInsets.all(8),
-            child: Row(
-              children: <Widget>[
-                Expanded(child: boardWidget),
-                const SizedBox(width: 12),
-                SizedBox(width: 240, child: infoPanel),
-              ],
-            ),
-          );
-        }
-
-        return Padding(
-          padding: const EdgeInsets.all(8),
-          child: Column(
-            children: <Widget>[
-              infoPanel,
-              const SizedBox(height: 8),
-              Expanded(child: boardWidget),
-            ],
           ),
         );
       },
@@ -338,92 +381,34 @@ class _ChessViewState extends State<ChessView> {
   }
 }
 
-class _ChessInfoPanel extends StatelessWidget {
-  const _ChessInfoPanel({
-    required this.statusText,
-    required this.myColor,
-    required this.capturedTop,
-    required this.capturedBottom,
-    required this.eInkMode,
-  });
-
-  final String statusText;
-  final ChessColor myColor;
-  final List<ChessPiece> capturedTop;
-  final List<ChessPiece> capturedBottom;
-  final bool eInkMode;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.all(10),
-      decoration: BoxDecoration(
-        color: eInkMode ? AppTheme.eInkBackground : Colors.white,
-        borderRadius: BorderRadius.circular(8),
-        border: Border.all(
-          color: eInkMode ? AppTheme.eInkForeground : AppTheme.standardBorder,
-          width: eInkMode ? 2 : 1,
-        ),
-      ),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: <Widget>[
-          Text(
-            statusText,
-            style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w800),
-          ),
-          const SizedBox(height: 4),
-          Text(
-            'Вы играете за: ${myColor.russianTitle}',
-            style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
-          ),
-          if (capturedBottom.isNotEmpty || capturedTop.isNotEmpty) ...<Widget>[
-            const SizedBox(height: 6),
-            _CapturedRow(
-              label: 'Взятые фигуры:',
-              pieces: <ChessPiece>[...capturedBottom, ...capturedTop],
-              eInkMode: eInkMode,
-            ),
-          ],
-        ],
-      ),
-    );
-  }
-}
-
-class _CapturedRow extends StatelessWidget {
-  const _CapturedRow({
-    required this.label,
+class _MiniCapturedStrip extends StatelessWidget {
+  const _MiniCapturedStrip({
     required this.pieces,
     required this.eInkMode,
   });
 
-  final String label;
   final List<ChessPiece> pieces;
   final bool eInkMode;
 
   @override
   Widget build(BuildContext context) {
-    return Wrap(
-      crossAxisAlignment: WrapCrossAlignment.center,
-      spacing: 2,
-      runSpacing: 2,
-      children: <Widget>[
-        Text(
-          '$label ',
-          style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
-        ),
-        ...pieces.map(
-          (p) => SizedBox(
-            width: 20,
-            height: 20,
-            child: CustomPaint(
-              painter: ChessPiecePainter(piece: p, eInkMode: eInkMode),
+    if (pieces.isEmpty) {
+      return const SizedBox.shrink();
+    }
+    final shown = pieces.length > 8 ? pieces.sublist(pieces.length - 8) : pieces;
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: shown
+          .map(
+            (p) => SizedBox(
+              width: 16,
+              height: 16,
+              child: CustomPaint(
+                painter: ChessPiecePainter(piece: p, eInkMode: eInkMode),
+              ),
             ),
-          ),
-        ),
-      ],
+          )
+          .toList(growable: false),
     );
   }
 }

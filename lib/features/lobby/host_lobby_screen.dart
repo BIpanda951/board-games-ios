@@ -107,6 +107,14 @@ class _HostLobbyScreenState extends State<HostLobbyScreen> {
                         },
                       ),
                     ),
+                    if (session.selectedGame == GameType.poker) ...<Widget>[
+                      const SizedBox(height: 10),
+                      _PokerLobbyOptions(
+                        options: session.gameOptions,
+                        eInkMode: eInk,
+                        onOptionChanged: session.setGameOption,
+                      ),
+                    ],
                     const SizedBox(height: 12),
                     SizedBox(
                       height: 54,
@@ -269,6 +277,79 @@ class _GameSelectTile extends StatelessWidget {
             ),
           ],
         ),
+      ),
+    );
+  }
+}
+
+class _PokerLobbyOptions extends StatelessWidget {
+  const _PokerLobbyOptions({
+    required this.options,
+    required this.eInkMode,
+    required this.onOptionChanged,
+  });
+
+  final Map<String, dynamic> options;
+  final bool eInkMode;
+  final void Function(String key, dynamic value) onOptionChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final stack = (options['startingStack'] as int?) ?? 1000;
+    final blindInc = (options['blindIncreaseHands'] as int?) ?? 0;
+
+    return Container(
+      padding: const EdgeInsets.all(10),
+      decoration: BoxDecoration(
+        color: eInkMode ? Colors.white : const Color(0xFFFFFFFF),
+        borderRadius: BorderRadius.circular(6),
+        border: Border.all(
+          color: eInkMode ? Colors.black : AppTheme.standardBorder,
+          width: eInkMode ? 2 : 1,
+        ),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: <Widget>[
+          const Text(
+            'Настройки покера:',
+            style: TextStyle(fontWeight: FontWeight.w700, fontSize: 13),
+          ),
+          const SizedBox(height: 6),
+          Wrap(
+            spacing: 6,
+            runSpacing: 4,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: <Widget>[
+              const Text('Стек:', style: TextStyle(fontSize: 12)),
+              for (final s in const <int>[500, 1000, 2000, 5000])
+                ChoiceChip(
+                  label: Text('$s'),
+                  selected: stack == s,
+                  onSelected: (_) => onOptionChanged('startingStack', s),
+                ),
+            ],
+          ),
+          const SizedBox(height: 6),
+          Wrap(
+            spacing: 6,
+            runSpacing: 4,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: <Widget>[
+              const Text('Рост блайндов:', style: TextStyle(fontSize: 12)),
+              for (final b in const <(int, String)>[
+                (0, 'Выкл'),
+                (5, '5 раздач'),
+                (10, '10 раздач'),
+              ])
+                ChoiceChip(
+                  label: Text(b.$2),
+                  selected: blindInc == b.$1,
+                  onSelected: (_) => onOptionChanged('blindIncreaseHands', b.$1),
+                ),
+            ],
+          ),
+        ],
       ),
     );
   }

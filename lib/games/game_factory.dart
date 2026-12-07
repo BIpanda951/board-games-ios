@@ -18,6 +18,11 @@ GameEngine createGameEngine(
     case GameType.battleship:
       return BattleshipEngine();
     case GameType.poker:
-      return PokerEngine();
+      final stack = (options['startingStack'] as int?) ?? 1000;
+      final blindIncrease = (options['blindIncreaseHands'] as int?) ?? 0;
+      return PokerEngine(
+        initialStack: stack,
+        blindIncreaseHands: blindIncrease,
+      );
   }
 }

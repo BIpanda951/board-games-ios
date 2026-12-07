@@ -225,5 +225,26 @@ void main() {
       expect(engine.stackOf(PlayerRole.host), 500);
       expect(engine.stackOf(PlayerRole.guest), 500);
     });
+
+    test('Рост блайндов и настраиваемый стартовый стек работают корректно', () {
+      final engine = PokerEngine(
+        initialStack: 2000,
+        blindIncreaseHands: 2,
+      );
+      expect(engine.stackOf(PlayerRole.host), 1990);
+      expect(engine.stackOf(PlayerRole.guest), 1980);
+      expect(engine.currentBigBlind, 20);
+
+      // Раздача 1 -> фолд, переходим к раздаче 2 (блайнды ещё 10/20)
+      engine.applyAction(PlayerRole.host, <String, dynamic>{'kind': 'fold'});
+      engine.applyAction(PlayerRole.host, <String, dynamic>{'kind': 'next_hand'});
+      expect(engine.currentBigBlind, 20);
+
+      // Раздача 2 -> фолд, переходим к раздаче 3 (блайнды удвоились до 20/40)
+      engine.applyAction(PlayerRole.guest, <String, dynamic>{'kind': 'fold'});
+      engine.applyAction(PlayerRole.host, <String, dynamic>{'kind': 'next_hand'});
+      expect(engine.currentSmallBlind, 20);
+      expect(engine.currentBigBlind, 40);
+    });
   });
 }

@@ -3,21 +3,26 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
 import '../../core/theme/app_theme.dart';
+import '../../core/widgets/playing_card_widget.dart';
 import 'poker_models.dart';
-import 'poker_painters.dart';
 
-/// Адаптивный экран покера Техасский холдем Heads-Up 1 на 1.
+/// Экран Техасского холдема Heads-Up строго по компоновке классического Покер Онлайн:
+/// сверху оппонент, в центре 5 общих карт + POT + D, снизу 2 карты игрока и панель ставок.
 class PokerView extends StatefulWidget {
   const PokerView({
     super.key,
     required this.snapshot,
     required this.eInkMode,
     required this.onAction,
+    this.myName = 'Вы',
+    this.opponentName = 'Соперник',
   });
 
   final Map<String, dynamic> snapshot;
   final bool eInkMode;
   final void Function(Map<String, dynamic> action) onAction;
+  final String myName;
+  final String opponentName;
 
   @override
   State<PokerView> createState() => _PokerViewState();
@@ -52,6 +57,8 @@ class _PokerViewState extends State<PokerView> {
     final statusText = (widget.snapshot['statusText'] as String?) ?? '';
     final pot = (widget.snapshot['pot'] as int?) ?? 0;
     final currentBet = (widget.snapshot['currentBet'] as int?) ?? 0;
+    final smallBlind = (widget.snapshot['smallBlind'] as int?) ?? 10;
+    final bigBlind = (widget.snapshot['bigBlind'] as int?) ?? 20;
     final isDealer = widget.snapshot['isDealer'] == true;
     final isMyTurn = widget.snapshot['isMyTurn'] == true;
     final isGameOver = widget.snapshot['isGameOver'] == true;
@@ -62,8 +69,8 @@ class _PokerViewState extends State<PokerView> {
     final toCall = (widget.snapshot['toCall'] as int?) ?? 0;
     final canCheck = widget.snapshot['canCheck'] == true;
     final canRaise = widget.snapshot['canRaise'] == true;
-    final minRaise = (widget.snapshot['minBetOrRaise'] as int?) ?? 20;
-    final maxRaise = (widget.snapshot['maxBetOrRaise'] as int?) ?? 20;
+    final minRaise = (widget.snapshot['minBetOrRaise'] as int?) ?? bigBlind;
+    final maxRaise = (widget.snapshot['maxBetOrRaise'] as int?) ?? bigBlind;
     final needRebuy = widget.snapshot['needRebuy'] == true;
     final oppNeedsRebuy = widget.snapshot['opponentNeedsRebuy'] == true;
     final handNumber = (widget.snapshot['handNumber'] as int?) ?? 1;
@@ -81,172 +88,217 @@ class _PokerViewState extends State<PokerView> {
         .clamp(minRaise.toDouble(), math.max(minRaise, maxRaise).toDouble())
         .round();
 
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        final compact = constraints.maxHeight < 650;
-        final cardWidth = compact
-            ? math.min(54.0, (constraints.maxWidth - 72) / 5)
-            : math.min(68.0, (constraints.maxWidth - 80) / 5);
-        final cardHeight = cardWidth * 1.42;
+    final tableBg =
+        widget.eInkMode ? AppTheme.eInkBackground : AppTheme.pokerTableGreen;
+    final onTableText = widget.eInkMode ? Colors.black : Colors.white;
 
-        return SingleChildScrollView(
-          padding: const EdgeInsets.all(10),
-          child: ConstrainedBox(
-            constraints: BoxConstraints(
-              minHeight: math.max(0, constraints.maxHeight - 20),
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: <Widget>[
-                // Верх: Соперник
-                _PlayerStatusStrip(
-                  title: 'Соперник',
-                  stack: oppStack,
-                  streetBet: oppBet,
-                  isDealer: !isDealer,
-                  handTitle: oppHandTitle,
-                  eInkMode: widget.eInkMode,
-                  cards: oppCards ?? const <PlayingCard>[],
-                  faceDownCount: oppCards == null ? 2 : 0,
-                  cardWidth: cardWidth * 0.82,
-                  cardHeight: cardHeight * 0.82,
-                ),
-                const SizedBox(height: 8),
+    return Container(
+      color: tableBg,
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final compact = constraints.maxHeight < 680;
+          final boardCardW = compact
+              ? math.min(54.0, (constraints.maxWidth - 76) / 5)
+              : math.min(68.0, (constraints.maxWidth - 88) / 5);
+          final boardCardH = boardCardW * 1.42;
 
-                // Центр: Банк и общие карты стола
-                Container(
-                  padding: const EdgeInsets.all(12),
-                  decoration: BoxDecoration(
-                    color: widget.eInkMode
-                        ? AppTheme.eInkBackground
-                        : const Color(0xFFE8F5E9),
-                    borderRadius: BorderRadius.circular(10),
-                    border: Border.all(
+          return SingleChildScrollView(
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+            child: ConstrainedBox(
+              constraints: BoxConstraints(
+                minHeight: math.max(0, constraints.maxHeight - 16),
+              ),
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: <Widget>[
+                  // Верх: аватар, имя и стек оппонента + карманные карты/рубашки
+                  _PokerSeatBar(
+                    name: widget.opponentName,
+                    stack: oppStack,
+                    streetBet: oppBet,
+                    isDealer: !isDealer,
+                    isTurn: !isMyTurn && street != PokerStreet.showdown && !isGameOver,
+                    handTitle: oppHandTitle,
+                    eInkMode: widget.eInkMode,
+                    cards: oppCards ?? const <PlayingCard>[],
+                    faceDownCount: oppCards == null ? 2 : 0,
+                    cardWidth: boardCardW * 0.78,
+                    cardHeight: boardCardH * 0.78,
+                  ),
+                  const SizedBox(height: 8),
+
+                  // Центр: 5 общих карт, БАНК (POT) и статус улицы
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 12,
+                    ),
+                    decoration: BoxDecoration(
                       color: widget.eInkMode
-                          ? AppTheme.eInkForeground
-                          : const Color(0xFF2E7D32),
-                      width: 2,
-                    ),
-                  ),
-                  child: Column(
-                    children: <Widget>[
-                      Wrap(
-                        alignment: WrapAlignment.spaceBetween,
-                        spacing: 12,
-                        runSpacing: 4,
-                        children: <Widget>[
-                          Text(
-                            'Раздача #$handNumber • $statusText',
-                            style: const TextStyle(
-                              fontWeight: FontWeight.w800,
-                              fontSize: 15,
-                            ),
-                          ),
-                          Text(
-                            'Банк: $pot',
-                            style: const TextStyle(
-                              fontWeight: FontWeight.w900,
-                              fontSize: 16,
-                            ),
-                          ),
-                        ],
+                          ? Colors.white
+                          : const Color(0xFF174A31),
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(
+                        color: widget.eInkMode
+                            ? Colors.black
+                            : const Color(0xFF3A7B59),
+                        width: 2,
                       ),
-                      const SizedBox(height: 10),
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: List<Widget>.generate(5, (i) {
-                          final hasCard = i < boardCards.length;
-                          return Padding(
-                            padding: const EdgeInsets.symmetric(horizontal: 3),
-                            child: hasCard
-                                ? SizedBox(
-                                    width: cardWidth,
-                                    height: cardHeight,
-                                    child: CustomPaint(
-                                      painter: PlayingCardPainter(
-                                        card: boardCards[i],
-                                        faceDown: false,
-                                        eInkMode: widget.eInkMode,
+                    ),
+                    child: Column(
+                      children: <Widget>[
+                        Wrap(
+                          alignment: WrapAlignment.center,
+                          crossAxisAlignment: WrapCrossAlignment.center,
+                          spacing: 10,
+                          runSpacing: 4,
+                          children: <Widget>[
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 10,
+                                vertical: 3,
+                              ),
+                              decoration: BoxDecoration(
+                                color: widget.eInkMode
+                                    ? Colors.black
+                                    : const Color(0xFF0E3321),
+                                borderRadius: BorderRadius.circular(12),
+                              ),
+                              child: Text(
+                                'БАНК: $pot',
+                                style: const TextStyle(
+                                  color: Colors.white,
+                                  fontWeight: FontWeight.w900,
+                                  fontSize: 15,
+                                ),
+                              ),
+                            ),
+                            Text(
+                              'Раздача #$handNumber • Блайнды $smallBlind/$bigBlind',
+                              style: TextStyle(
+                                color: onTableText,
+                                fontWeight: FontWeight.w600,
+                                fontSize: 12,
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 10),
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: List<Widget>.generate(5, (i) {
+                            final hasCard = i < boardCards.length;
+                            return Padding(
+                              padding: const EdgeInsets.symmetric(horizontal: 3),
+                              child: hasCard
+                                  ? PlayingCardWidget(
+                                      width: boardCardW,
+                                      height: boardCardH,
+                                      eInkMode: widget.eInkMode,
+                                      rank: boardCards[i].rank,
+                                      suitWire: boardCards[i].suit.wireName,
+                                    )
+                                  : Container(
+                                      width: boardCardW,
+                                      height: boardCardH,
+                                      decoration: BoxDecoration(
+                                        borderRadius: BorderRadius.circular(7),
+                                        border: Border.all(
+                                          color: widget.eInkMode
+                                              ? Colors.black
+                                              : const Color(0xFF438764),
+                                          width: 1.5,
+                                        ),
                                       ),
                                     ),
-                                  )
-                                : Container(
-                                    width: cardWidth,
-                                    height: cardHeight,
-                                    decoration: BoxDecoration(
-                                      borderRadius: BorderRadius.circular(8),
-                                      border: Border.all(
-                                        color: widget.eInkMode
-                                            ? Colors.black
-                                            : const Color(0xFF66BB6A),
-                                        width: 1.5,
-                                      ),
-                                    ),
-                                  ),
-                          );
-                        }),
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(height: 8),
-
-                // Низ: Игрок + кнопка Скрыть/показать карты
-                _PlayerStatusStrip(
-                  title: 'Вы',
-                  stack: myStack,
-                  streetBet: myBet,
-                  isDealer: isDealer,
-                  handTitle: myHandTitle,
-                  eInkMode: widget.eInkMode,
-                  cards: myCards,
-                  faceDownCount: 0,
-                  hideCards: _hideMyCards,
-                  cardWidth: cardWidth * 0.92,
-                  cardHeight: cardHeight * 0.92,
-                  trailingAction: OutlinedButton(
-                    onPressed: () => setState(() => _hideMyCards = !_hideMyCards),
-                    child: Text(
-                      _hideMyCards ? 'Показать карты' : 'Скрыть карты',
+                            );
+                          }),
+                        ),
+                        const SizedBox(height: 8),
+                        Text(
+                          statusText,
+                          textAlign: TextAlign.center,
+                          style: TextStyle(
+                            color: onTableText,
+                            fontWeight: FontWeight.w800,
+                            fontSize: 14,
+                          ),
+                        ),
+                      ],
                     ),
                   ),
-                ),
-                const SizedBox(height: 8),
+                  const SizedBox(height: 8),
 
-                // Панель действий
-                if (!isGameOver)
-                  _buildControlsPanel(
-                    street: street,
-                    isMyTurn: isMyTurn,
-                    canCheck: canCheck,
-                    canRaise: canRaise,
-                    toCall: toCall,
-                    currentBet: currentBet,
-                    pot: pot,
-                    myStack: myStack,
-                    myBet: myBet,
-                    minRaise: minRaise,
-                    maxRaise: maxRaise,
-                    effectiveSlider: effectiveSlider,
-                    needRebuy: needRebuy,
-                    oppNeedsRebuy: oppNeedsRebuy,
+                  // Низ: 2 крупные карманные карты игрока, стек и кнопка «Скрыть/показать»
+                  _PokerSeatBar(
+                    name: widget.myName,
+                    stack: myStack,
+                    streetBet: myBet,
+                    isDealer: isDealer,
+                    isTurn: isMyTurn && !isGameOver,
+                    handTitle: myHandTitle,
+                    eInkMode: widget.eInkMode,
+                    cards: myCards,
+                    faceDownCount: 0,
+                    hideCards: _hideMyCards,
+                    cardWidth: boardCardW * 0.94,
+                    cardHeight: boardCardH * 0.94,
+                    trailingAction: OutlinedButton(
+                      onPressed: () =>
+                          setState(() => _hideMyCards = !_hideMyCards),
+                      style: OutlinedButton.styleFrom(
+                        backgroundColor: Colors.white,
+                        foregroundColor: Colors.black,
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 10,
+                          vertical: 6,
+                        ),
+                      ),
+                      child: Text(
+                        _hideMyCards ? 'Показать' : 'Скрыть',
+                        style: const TextStyle(fontSize: 13),
+                      ),
+                    ),
                   ),
-              ],
+                  const SizedBox(height: 8),
+
+                  // Нижняя полоса управления
+                  if (!isGameOver)
+                    _buildBottomControls(
+                      street: street,
+                      isMyTurn: isMyTurn,
+                      canCheck: canCheck,
+                      canRaise: canRaise,
+                      toCall: toCall,
+                      currentBet: currentBet,
+                      bigBlind: bigBlind,
+                      pot: pot,
+                      myStack: myStack,
+                      myBet: myBet,
+                      minRaise: minRaise,
+                      maxRaise: maxRaise,
+                      effectiveSlider: effectiveSlider,
+                      needRebuy: needRebuy,
+                      oppNeedsRebuy: oppNeedsRebuy,
+                    ),
+                ],
+              ),
             ),
-          ),
-        );
-      },
+          );
+        },
+      ),
     );
   }
 
-  Widget _buildControlsPanel({
+  Widget _buildBottomControls({
     required PokerStreet street,
     required bool isMyTurn,
     required bool canCheck,
     required bool canRaise,
     required int toCall,
     required int currentBet,
+    required int bigBlind,
     required int pot,
     required int myStack,
     required int myBet,
@@ -260,6 +312,7 @@ class _PokerViewState extends State<PokerView> {
       return Container(
         padding: const EdgeInsets.all(10),
         decoration: BoxDecoration(
+          color: Colors.white,
           borderRadius: BorderRadius.circular(8),
           border: Border.all(
             color: widget.eInkMode ? Colors.black : AppTheme.standardBorder,
@@ -275,11 +328,11 @@ class _PokerViewState extends State<PokerView> {
               FilledButton(
                 onPressed: () =>
                     widget.onAction(const <String, dynamic>{'kind': 'rebuy'}),
-                child: const Text('Докупить фишки (1000)'),
+                child: const Text('Докупить фишки'),
               ),
             if (!needRebuy && oppNeedsRebuy)
               const Padding(
-                padding: EdgeInsets.all(8),
+                padding: EdgeInsets.all(6),
                 child: Text(
                   'У соперника 0 фишек. Ожидание докупки...',
                   style: TextStyle(fontWeight: FontWeight.w700),
@@ -287,8 +340,9 @@ class _PokerViewState extends State<PokerView> {
               ),
             if (!needRebuy && !oppNeedsRebuy)
               FilledButton(
-                onPressed: () =>
-                    widget.onAction(const <String, dynamic>{'kind': 'next_hand'}),
+                onPressed: () => widget.onAction(
+                  const <String, dynamic>{'kind': 'next_hand'},
+                ),
                 child: const Text('Следующая раздача'),
               ),
           ],
@@ -298,9 +352,10 @@ class _PokerViewState extends State<PokerView> {
 
     if (!isMyTurn) {
       return Container(
-        padding: const EdgeInsets.all(12),
+        padding: const EdgeInsets.all(10),
         alignment: Alignment.center,
         decoration: BoxDecoration(
+          color: Colors.white,
           borderRadius: BorderRadius.circular(8),
           border: Border.all(
             color: widget.eInkMode ? Colors.black : AppTheme.standardBorder,
@@ -308,21 +363,21 @@ class _PokerViewState extends State<PokerView> {
           ),
         ),
         child: const Text(
-          'Ожидание решения соперника...',
+          'Ожидание хода соперника...',
           style: TextStyle(fontWeight: FontWeight.w700),
         ),
       );
     }
 
-    final halfPotTarget = (currentBet + math.max(20, pot ~/ 2))
-        .clamp(minRaise, maxRaise);
-    final fullPotTarget = (currentBet + math.max(20, pot))
-        .clamp(minRaise, maxRaise);
+    final halfPotTarget =
+        (currentBet + math.max(bigBlind, pot ~/ 2)).clamp(minRaise, maxRaise);
+    final fullPotTarget =
+        (currentBet + math.max(bigBlind, pot)).clamp(minRaise, maxRaise);
 
     return Container(
-      padding: const EdgeInsets.all(10),
+      padding: const EdgeInsets.all(8),
       decoration: BoxDecoration(
-        color: widget.eInkMode ? AppTheme.eInkBackground : Colors.white,
+        color: Colors.white,
         borderRadius: BorderRadius.circular(8),
         border: Border.all(
           color: widget.eInkMode ? Colors.black : AppTheme.standardBorder,
@@ -341,7 +396,7 @@ class _PokerViewState extends State<PokerView> {
                   child: const Text('Фолд'),
                 ),
               ),
-              const SizedBox(width: 8),
+              const SizedBox(width: 6),
               Expanded(
                 child: FilledButton(
                   onPressed: () => widget.onAction(
@@ -350,60 +405,54 @@ class _PokerViewState extends State<PokerView> {
                   child: Text(canCheck ? 'Чек' : 'Колл $toCall'),
                 ),
               ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: OutlinedButton(
-                  onPressed: myStack > 0
-                      ? () => widget.onAction(
-                            const <String, dynamic>{'kind': 'all_in'},
-                          )
-                      : null,
-                  child: Text('Олл-ин (${myBet + myStack})'),
+              const SizedBox(width: 6),
+              if (canRaise)
+                Expanded(
+                  child: FilledButton(
+                    onPressed: () => widget.onAction(<String, dynamic>{
+                      'kind': currentBet == 0 ? 'bet' : 'raise',
+                      'amount': effectiveSlider,
+                    }),
+                    child: Text(
+                      currentBet == 0
+                          ? 'Бет $effectiveSlider'
+                          : 'Рейз $effectiveSlider',
+                    ),
+                  ),
                 ),
-              ),
             ],
           ),
           if (canRaise) ...<Widget>[
-            const SizedBox(height: 8),
-            Wrap(
-              spacing: 6,
-              runSpacing: 6,
-              alignment: WrapAlignment.center,
+            const SizedBox(height: 6),
+            Row(
               children: <Widget>[
-                OutlinedButton(
-                  onPressed: () =>
-                      setState(() => _sliderValue = minRaise.toDouble()),
-                  child: Text('Мин ($minRaise)'),
-                ),
-                OutlinedButton(
+                _PresetBtn(
+                  label: '½',
                   onPressed: () =>
                       setState(() => _sliderValue = halfPotTarget.toDouble()),
-                  child: Text('½ банка ($halfPotTarget)'),
                 ),
-                OutlinedButton(
+                const SizedBox(width: 4),
+                _PresetBtn(
+                  label: 'Банк',
                   onPressed: () =>
                       setState(() => _sliderValue = fullPotTarget.toDouble()),
-                  child: Text('Банк ($fullPotTarget)'),
                 ),
+                const SizedBox(width: 4),
+                _PresetBtn(
+                  label: 'All-In',
+                  onPressed: () =>
+                      setState(() => _sliderValue = maxRaise.toDouble()),
+                ),
+                if (maxRaise > minRaise)
+                  Expanded(
+                    child: Slider(
+                      min: minRaise.toDouble(),
+                      max: maxRaise.toDouble(),
+                      value: effectiveSlider.toDouble(),
+                      onChanged: (v) => setState(() => _sliderValue = v),
+                    ),
+                  ),
               ],
-            ),
-            if (maxRaise > minRaise)
-              Slider(
-                min: minRaise.toDouble(),
-                max: maxRaise.toDouble(),
-                value: effectiveSlider.toDouble(),
-                onChanged: (v) => setState(() => _sliderValue = v),
-              ),
-            FilledButton(
-              onPressed: () => widget.onAction(<String, dynamic>{
-                'kind': currentBet == 0 ? 'bet' : 'raise',
-                'amount': effectiveSlider,
-              }),
-              child: Text(
-                currentBet == 0
-                    ? 'Поставить $effectiveSlider'
-                    : 'Рейз до $effectiveSlider',
-              ),
             ),
           ],
         ],
@@ -412,12 +461,32 @@ class _PokerViewState extends State<PokerView> {
   }
 }
 
-class _PlayerStatusStrip extends StatelessWidget {
-  const _PlayerStatusStrip({
-    required this.title,
+class _PresetBtn extends StatelessWidget {
+  const _PresetBtn({required this.label, required this.onPressed});
+
+  final String label;
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    return OutlinedButton(
+      onPressed: onPressed,
+      style: OutlinedButton.styleFrom(
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+        minimumSize: const Size(44, 34),
+      ),
+      child: Text(label, style: const TextStyle(fontSize: 12)),
+    );
+  }
+}
+
+class _PokerSeatBar extends StatelessWidget {
+  const _PokerSeatBar({
+    required this.name,
     required this.stack,
     required this.streetBet,
     required this.isDealer,
+    required this.isTurn,
     required this.handTitle,
     required this.eInkMode,
     required this.cards,
@@ -428,10 +497,11 @@ class _PlayerStatusStrip extends StatelessWidget {
     this.trailingAction,
   });
 
-  final String title;
+  final String name;
   final int stack;
   final int streetBet;
   final bool isDealer;
+  final bool isTurn;
   final String? handTitle;
   final bool eInkMode;
   final List<PlayingCard> cards;
@@ -443,95 +513,112 @@ class _PlayerStatusStrip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final totalCardSlots = cards.isNotEmpty ? cards.length : faceDownCount;
+    final totalSlots = cards.isNotEmpty ? cards.length : faceDownCount;
+    final initial = name.isNotEmpty ? name[0].toUpperCase() : 'И';
 
     return Container(
-      padding: const EdgeInsets.all(10),
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
       decoration: BoxDecoration(
-        color: eInkMode ? AppTheme.eInkBackground : Colors.white,
+        color: Colors.white,
         borderRadius: BorderRadius.circular(8),
         border: Border.all(
-          color: eInkMode ? AppTheme.eInkForeground : AppTheme.standardBorder,
-          width: eInkMode ? 2 : 1,
+          color: isTurn
+              ? (eInkMode ? Colors.black : const Color(0xFFFFC107))
+              : (eInkMode ? Colors.black : AppTheme.standardBorder),
+          width: isTurn || eInkMode ? 2 : 1,
         ),
       ),
       child: Row(
         children: <Widget>[
+          CircleAvatar(
+            radius: 16,
+            backgroundColor: eInkMode ? Colors.black : AppTheme.pokerTableGreen,
+            child: Text(
+              initial,
+              style: const TextStyle(
+                color: Colors.white,
+                fontWeight: FontWeight.w800,
+                fontSize: 14,
+              ),
+            ),
+          ),
+          const SizedBox(width: 8),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: <Widget>[
                 Row(
                   children: <Widget>[
-                    Text(
-                      title,
-                      style: const TextStyle(
-                        fontWeight: FontWeight.w800,
-                        fontSize: 15,
+                    Flexible(
+                      child: Text(
+                        name,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          fontWeight: FontWeight.w800,
+                          fontSize: 14,
+                        ),
                       ),
                     ),
                     if (isDealer) ...<Widget>[
-                      const SizedBox(width: 8),
+                      const SizedBox(width: 6),
                       Container(
                         padding: const EdgeInsets.symmetric(
-                          horizontal: 7,
-                          vertical: 2,
+                          horizontal: 6,
+                          vertical: 1,
                         ),
                         decoration: BoxDecoration(
-                          color: eInkMode ? Colors.black : const Color(0xFF1F4E5F),
-                          borderRadius: BorderRadius.circular(12),
+                          color: Colors.black,
+                          borderRadius: BorderRadius.circular(10),
                         ),
                         child: const Text(
                           'D',
                           style: TextStyle(
                             color: Colors.white,
                             fontWeight: FontWeight.w900,
-                            fontSize: 12,
+                            fontSize: 11,
                           ),
                         ),
                       ),
                     ],
                   ],
                 ),
-                const SizedBox(height: 4),
                 Text(
-                  'Стек: $stack • Ставка: $streetBet',
-                  style: const TextStyle(fontWeight: FontWeight.w600),
+                  'Стек: $stack  •  Ставка: $streetBet',
+                  style: const TextStyle(
+                    fontWeight: FontWeight.w600,
+                    fontSize: 12,
+                  ),
                 ),
-                if (handTitle != null && handTitle!.isNotEmpty) ...<Widget>[
-                  const SizedBox(height: 2),
+                if (handTitle != null && handTitle!.isNotEmpty)
                   Text(
                     handTitle!,
                     style: const TextStyle(
                       fontWeight: FontWeight.w800,
-                      fontSize: 13,
+                      fontSize: 12,
                     ),
                   ),
-                ],
                 if (trailingAction != null) ...<Widget>[
-                  const SizedBox(height: 6),
+                  const SizedBox(height: 4),
                   trailingAction!,
                 ],
               ],
             ),
           ),
-          const SizedBox(width: 8),
+          const SizedBox(width: 6),
           Row(
             mainAxisSize: MainAxisSize.min,
-            children: List<Widget>.generate(totalCardSlots, (i) {
+            children: List<Widget>.generate(totalSlots, (i) {
               final card = i < cards.length ? cards[i] : null;
               return Padding(
                 padding: const EdgeInsets.only(left: 4),
-                child: SizedBox(
+                child: PlayingCardWidget(
                   width: cardWidth,
                   height: cardHeight,
-                  child: CustomPaint(
-                    painter: PlayingCardPainter(
-                      card: card,
-                      faceDown: hideCards || card == null,
-                      eInkMode: eInkMode,
-                    ),
-                  ),
+                  eInkMode: eInkMode,
+                  rank: card?.rank,
+                  suitWire: card?.suit.wireName,
+                  faceDown: hideCards || card == null,
                 ),
               );
             }),

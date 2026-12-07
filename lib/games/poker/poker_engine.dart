@@ -8,7 +8,13 @@ import 'poker_models.dart';
 
 /// Полный авторитетный движок Техасского холдема Heads-Up (1 на 1).
 class PokerEngine implements GameEngine {
-  PokerEngine({Random? random}) : _random = random ?? Random() {
+  PokerEngine({
+    Random? random,
+    this.initialStack = startingStack,
+    this.initialSmallBlind = smallBlind,
+    this.initialBigBlind = bigBlind,
+    this.blindIncreaseHands = 0,
+  }) : _random = random ?? Random() {
     reset();
   }
 
@@ -17,6 +23,28 @@ class PokerEngine implements GameEngine {
   static const int bigBlind = 20;
 
   final Random _random;
+  final int initialStack;
+  final int initialSmallBlind;
+  final int initialBigBlind;
+  final int blindIncreaseHands;
+
+  int get currentSmallBlind {
+    if (blindIncreaseHands <= 0 || _handNumber <= 1) {
+      return initialSmallBlind;
+    }
+    final level = (_handNumber - 1) ~/ blindIncreaseHands;
+    final mult = 1 << level.clamp(0, 6);
+    return initialSmallBlind * mult;
+  }
+
+  int get currentBigBlind {
+    if (blindIncreaseHands <= 0 || _handNumber <= 1) {
+      return initialBigBlind;
+    }
+    final level = (_handNumber - 1) ~/ blindIncreaseHands;
+    final mult = 1 << level.clamp(0, 6);
+    return initialBigBlind * mult;
+  }
 
   final Map<PlayerRole, int> _stacks = <PlayerRole, int>{
     PlayerRole.host: startingStack,
@@ -80,8 +108,8 @@ class PokerEngine implements GameEngine {
 
   @override
   void reset({bool swapSides = false}) {
-    _stacks[PlayerRole.host] = startingStack;
-    _stacks[PlayerRole.guest] = startingStack;
+    _stacks[PlayerRole.host] = initialStack;
+    _stacks[PlayerRole.guest] = initialStack;
     _dealer = swapSides ? PlayerRole.guest : PlayerRole.host;
     _handNumber = 0;
     _matchOverByResign = false;
@@ -153,7 +181,7 @@ class PokerEngine implements GameEngine {
     _actedThisStreet.clear();
     _pot = 0;
     _currentBet = 0;
-    _lastRaiseIncrement = bigBlind;
+    _lastRaiseIncrement = currentBigBlind;
     _foldedBy = null;
     _winner = null;
     _isSplitPot = false;
@@ -166,13 +194,13 @@ class PokerEngine implements GameEngine {
     final sbPlayer = _dealer;
     final bbPlayer = _dealer.opposite;
 
-    _commitChips(sbPlayer, smallBlind);
-    _commitChips(bbPlayer, bigBlind);
+    _commitChips(sbPlayer, currentSmallBlind);
+    _commitChips(bbPlayer, currentBigBlind);
 
     _currentBet = _streetBets[sbPlayer]! > _streetBets[bbPlayer]!
         ? _streetBets[sbPlayer]!
         : _streetBets[bbPlayer]!;
-    _lastRaiseIncrement = bigBlind;
+    _lastRaiseIncrement = currentBigBlind;
 
     // Строго по Heads-Up: на префлопе первым ходит дилер (малый блайнд).
     _turn = sbPlayer;
@@ -222,7 +250,7 @@ class PokerEngine implements GameEngine {
       if ((_stacks[actor] ?? 0) > 0) {
         return const ActionResult.rejected('У вас ещё есть фишки.');
       }
-      _stacks[actor] = startingStack;
+      _stacks[actor] = initialStack;
       return const ActionResult.ok();
     }
 
@@ -316,7 +344,7 @@ class PokerEngine implements GameEngine {
           return const ActionResult.rejected('Недостаточно фишек.');
         }
         final minTarget = _currentBet == 0
-            ? bigBlind
+            ? currentBigBlind
             : _currentBet + _lastRaiseIncrement;
         final isGoingAllIn = targetAmount == maxAllowed;
         if (!isGoingAllIn && targetAmount < minTarget) {
@@ -409,7 +437,7 @@ class PokerEngine implements GameEngine {
     _streetBets[PlayerRole.host] = 0;
     _streetBets[PlayerRole.guest] = 0;
     _currentBet = 0;
-    _lastRaiseIncrement = bigBlind;
+    _lastRaiseIncrement = currentBigBlind;
     _actedThisStreet.clear();
 
     switch (_street) {
@@ -490,7 +518,7 @@ class PokerEngine implements GameEngine {
 
     final toCall = (_currentBet - myStreetBet).clamp(0, myStack);
     final minBetOrRaise = _currentBet == 0
-        ? bigBlind
+        ? currentBigBlind
         : _currentBet + _lastRaiseIncrement;
     final maxBetOrRaise = myStreetBet + myStack;
 
@@ -523,8 +551,8 @@ class PokerEngine implements GameEngine {
       'streetTitle': _street.russianTitle,
       'pot': _pot,
       'currentBet': _currentBet,
-      'bigBlind': bigBlind,
-      'smallBlind': smallBlind,
+      'bigBlind': currentBigBlind,
+      'smallBlind': currentSmallBlind,
       'isDealer': _dealer == viewer,
       'isMyTurn': isMyTurn,
       'isGameOver': isGameOver,

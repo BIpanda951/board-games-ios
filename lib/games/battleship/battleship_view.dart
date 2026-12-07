@@ -7,7 +7,8 @@ import 'battleship_engine.dart';
 import 'battleship_models.dart';
 import 'battleship_painters.dart';
 
-/// Адаптивный экран «Морского боя» (расстановка флота + бой 10×10).
+/// Обычный классический Морской бой без наворотов:
+/// два плоских поля 10×10 (в портрете друг над другом с приоритетом на поле стрельбы).
 class BattleshipView extends StatefulWidget {
   const BattleshipView({
     super.key,
@@ -28,7 +29,6 @@ class _BattleshipViewState extends State<BattleshipView> {
   final List<ShipPlacement> _draftShips = <ShipPlacement>[];
   int _selectedShipLength = 4;
   bool _horizontal = true;
-  bool _showEnemyTabOnNarrow = true;
 
   @override
   void didUpdateWidget(covariant BattleshipView oldWidget) {
@@ -81,7 +81,6 @@ class _BattleshipViewState extends State<BattleshipView> {
       return;
     }
     final cell = GridCell(row, col);
-    // Если нажали на уже стоящий корабль — убираем его для перестановки
     final existingIdx = _draftShips.indexWhere((s) => s.cells.contains(cell));
     if (existingIdx != -1) {
       setState(() {
@@ -109,7 +108,7 @@ class _BattleshipViewState extends State<BattleshipView> {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
           content: Text(
-            'Нельзя поставить корабль здесь (выход за край или касание).',
+            'Корабли не могут касаться друг друга или выходить за поле.',
           ),
         ),
       );
@@ -169,12 +168,12 @@ class _BattleshipViewState extends State<BattleshipView> {
     return LayoutBuilder(
       builder: (context, constraints) {
         final isWide = constraints.maxWidth > constraints.maxHeight * 1.15 &&
-            constraints.maxWidth >= 640;
+            constraints.maxWidth >= 600;
 
         final maxGrid = isWide
-            ? math.min(constraints.maxHeight - 24, constraints.maxWidth - 310)
-            : math.min(constraints.maxWidth - 16, constraints.maxHeight - 220);
-        final gridSide = math.max(200.0, maxGrid);
+            ? math.min(constraints.maxHeight - 16, constraints.maxWidth - 280)
+            : math.min(constraints.maxWidth - 12, constraints.maxHeight - 190);
+        final gridSide = math.max(180.0, maxGrid);
 
         final gridWidget = Center(
           child: _InteractiveBattleshipBoard(
@@ -187,10 +186,10 @@ class _BattleshipViewState extends State<BattleshipView> {
         );
 
         final controls = Container(
-          padding: const EdgeInsets.all(12),
+          padding: const EdgeInsets.all(10),
           decoration: BoxDecoration(
             color: widget.eInkMode ? AppTheme.eInkBackground : Colors.white,
-            borderRadius: BorderRadius.circular(8),
+            borderRadius: BorderRadius.circular(6),
             border: Border.all(
               color: widget.eInkMode
                   ? AppTheme.eInkForeground
@@ -205,11 +204,11 @@ class _BattleshipViewState extends State<BattleshipView> {
               Text(
                 statusText,
                 style: const TextStyle(
-                  fontSize: 14,
+                  fontSize: 13,
                   fontWeight: FontWeight.w800,
                 ),
               ),
-              const SizedBox(height: 10),
+              const SizedBox(height: 8),
               if (!myReady) ...<Widget>[
                 Wrap(
                   spacing: 6,
@@ -218,7 +217,7 @@ class _BattleshipViewState extends State<BattleshipView> {
                     final left = rem[len] ?? 0;
                     final selected = _selectedShipLength == len;
                     return ChoiceChip(
-                      label: Text('$len-пал. ($left)'),
+                      label: Text('$len-п ($left)'),
                       selected: selected,
                       onSelected: left > 0
                           ? (_) => setState(() => _selectedShipLength = len)
@@ -226,23 +225,19 @@ class _BattleshipViewState extends State<BattleshipView> {
                     );
                   }).toList(growable: false),
                 ),
-                const SizedBox(height: 10),
+                const SizedBox(height: 8),
                 Wrap(
                   spacing: 8,
-                  runSpacing: 8,
+                  runSpacing: 6,
                   children: <Widget>[
-                    OutlinedButton.icon(
+                    OutlinedButton(
+                      onPressed: _autoPlace,
+                      child: const Text('Случайно'),
+                    ),
+                    OutlinedButton(
                       onPressed: () =>
                           setState(() => _horizontal = !_horizontal),
-                      icon: const Icon(Icons.rotate_right),
-                      label: Text(
-                        _horizontal ? 'Повернуть (Гориз.)' : 'Повернуть (Верт.)',
-                      ),
-                    ),
-                    OutlinedButton.icon(
-                      onPressed: _autoPlace,
-                      icon: const Icon(Icons.auto_fix_high),
-                      label: const Text('Авторасстановка'),
+                      child: Text(_horizontal ? 'Гориз.' : 'Верт.'),
                     ),
                     OutlinedButton(
                       onPressed: _clearDraft,
@@ -250,15 +245,13 @@ class _BattleshipViewState extends State<BattleshipView> {
                     ),
                   ],
                 ),
-                const SizedBox(height: 10),
+                const SizedBox(height: 8),
                 FilledButton(
                   onPressed: allPlaced ? _submitFleet : null,
-                  child: const Text('Готов к бою'),
+                  child: const Text('Готов'),
                 ),
               ] else
-                const Text(
-                  'Корабли расставлены. Нажмите на экран, когда соперник тоже будет готов.',
-                ),
+                const Text('Флот расставлен. Ожидание соперника...'),
             ],
           ),
         );
@@ -271,7 +264,7 @@ class _BattleshipViewState extends State<BattleshipView> {
                 Expanded(child: gridWidget),
                 const SizedBox(width: 12),
                 SizedBox(
-                  width: 280,
+                  width: 260,
                   child: SingleChildScrollView(child: controls),
                 ),
               ],
@@ -280,11 +273,11 @@ class _BattleshipViewState extends State<BattleshipView> {
         }
 
         return Padding(
-          padding: const EdgeInsets.all(8),
+          padding: const EdgeInsets.all(6),
           child: Column(
             children: <Widget>[
               controls,
-              const SizedBox(height: 8),
+              const SizedBox(height: 6),
               Expanded(child: gridWidget),
             ],
           ),
@@ -305,19 +298,32 @@ class _BattleshipViewState extends State<BattleshipView> {
         ? GridCell(lastShotMap['row'] as int, lastShotMap['col'] as int)
         : null;
 
-    final remaining = widget.snapshot['enemyRemainingCounts'] as Map<String, dynamic>? ??
-        const <String, dynamic>{};
+    final remaining =
+        widget.snapshot['enemyRemainingCounts'] as Map<String, dynamic>? ??
+            const <String, dynamic>{};
+
+    void fireAt(int r, int c) {
+      if (!isMyTurn || isGameOver) {
+        return;
+      }
+      widget.onAction(<String, dynamic>{
+        'kind': 'fire',
+        'row': r,
+        'col': c,
+      });
+    }
 
     return LayoutBuilder(
       builder: (context, constraints) {
-        final showBothSideBySide =
-            constraints.maxWidth >= 600 && constraints.maxWidth >= constraints.maxHeight;
+        final isLandscape =
+            constraints.maxWidth >= constraints.maxHeight * 1.1 &&
+                constraints.maxWidth >= 560;
 
-        final statusBar = Container(
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+        final headerBar = Container(
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
           decoration: BoxDecoration(
             color: widget.eInkMode ? AppTheme.eInkBackground : Colors.white,
-            borderRadius: BorderRadius.circular(8),
+            borderRadius: BorderRadius.circular(4),
             border: Border.all(
               color: widget.eInkMode
                   ? AppTheme.eInkForeground
@@ -325,51 +331,44 @@ class _BattleshipViewState extends State<BattleshipView> {
               width: widget.eInkMode ? 2 : 1,
             ),
           ),
-          child: Wrap(
-            alignment: WrapAlignment.spaceBetween,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            spacing: 12,
-            runSpacing: 4,
+          child: Row(
             children: <Widget>[
-              Text(
-                statusText,
-                style: const TextStyle(
-                  fontSize: 14,
-                  fontWeight: FontWeight.w800,
+              Expanded(
+                child: Text(
+                  statusText,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w800,
+                  ),
                 ),
               ),
+              const SizedBox(width: 8),
               Text(
-                'Осталось у соперника: 4×${remaining['4'] ?? 0}  3×${remaining['3'] ?? 0}  2×${remaining['2'] ?? 0}  1×${remaining['1'] ?? 0}',
-                style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
+                '4:${remaining['4'] ?? 0}  3:${remaining['3'] ?? 0}  2:${remaining['2'] ?? 0}  1:${remaining['1'] ?? 0}',
+                style: const TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w700,
+                ),
               ),
             ],
           ),
         );
 
-        void fireAt(int r, int c) {
-          if (!isMyTurn || isGameOver) {
-            return;
-          }
-          widget.onAction(<String, dynamic>{
-            'kind': 'fire',
-            'row': r,
-            'col': c,
-          });
-        }
-
-        if (showBothSideBySide) {
+        if (isLandscape) {
           final maxSide = math.min(
-            (constraints.maxWidth - 40) / 2,
-            constraints.maxHeight - 108,
+            (constraints.maxWidth - 36) / 2,
+            constraints.maxHeight - 76,
           );
-          final boardSide = math.max(180.0, maxSide);
+          final boardSide = math.max(160.0, maxSide);
 
           return Padding(
-            padding: const EdgeInsets.all(8),
+            padding: const EdgeInsets.all(6),
             child: Column(
               children: <Widget>[
-                statusBar,
-                const SizedBox(height: 8),
+                headerBar,
+                const SizedBox(height: 6),
                 Expanded(
                   child: Row(
                     mainAxisAlignment: MainAxisAlignment.spaceEvenly,
@@ -378,10 +377,13 @@ class _BattleshipViewState extends State<BattleshipView> {
                         mainAxisSize: MainAxisSize.min,
                         children: <Widget>[
                           const Text(
-                            'Поле соперника',
-                            style: TextStyle(fontWeight: FontWeight.w700),
+                            'Поле противника',
+                            style: TextStyle(
+                              fontSize: 13,
+                              fontWeight: FontWeight.w800,
+                            ),
                           ),
-                          const SizedBox(height: 4),
+                          const SizedBox(height: 3),
                           _InteractiveBattleshipBoard(
                             side: boardSide,
                             marks: enemyGrid,
@@ -397,9 +399,12 @@ class _BattleshipViewState extends State<BattleshipView> {
                         children: <Widget>[
                           const Text(
                             'Моё поле',
-                            style: TextStyle(fontWeight: FontWeight.w700),
+                            style: TextStyle(
+                              fontSize: 13,
+                              fontWeight: FontWeight.w800,
+                            ),
                           ),
-                          const SizedBox(height: 4),
+                          const SizedBox(height: 3),
                           _InteractiveBattleshipBoard(
                             side: boardSide,
                             marks: myGrid,
@@ -418,101 +423,54 @@ class _BattleshipViewState extends State<BattleshipView> {
           );
         }
 
-        final boardSide = math.max(
-          180.0,
-          math.min(constraints.maxWidth - 16, constraints.maxHeight - 148),
+        // Портретная ориентация: оба поля видны сразу, приоритет размера у «Поле противника»
+        final availH = math.max(240.0, constraints.maxHeight - 92);
+        final enemySide = math.max(
+          140.0,
+          math.min(constraints.maxWidth - 16, availH * 0.60),
+        );
+        final mySide = math.max(
+          110.0,
+          math.min(constraints.maxWidth - 16, availH - enemySide - 10),
         );
 
         return Padding(
-          padding: const EdgeInsets.all(8),
+          padding: const EdgeInsets.all(6),
           child: Column(
             children: <Widget>[
-              statusBar,
-              const SizedBox(height: 8),
-              Row(
-                children: <Widget>[
-                  Expanded(
-                    child: _TabButton(
-                      label: 'Поле соперника',
-                      selected: _showEnemyTabOnNarrow,
-                      eInkMode: widget.eInkMode,
-                      onTap: () => setState(() => _showEnemyTabOnNarrow = true),
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: _TabButton(
-                      label: 'Моё поле',
-                      selected: !_showEnemyTabOnNarrow,
-                      eInkMode: widget.eInkMode,
-                      onTap: () => setState(() => _showEnemyTabOnNarrow = false),
-                    ),
-                  ),
-                ],
+              headerBar,
+              const SizedBox(height: 6),
+              const Text(
+                'Поле противника',
+                style: TextStyle(fontSize: 12, fontWeight: FontWeight.w800),
               ),
-              const SizedBox(height: 8),
-              Expanded(
-                child: Center(
-                  child: _InteractiveBattleshipBoard(
-                    side: boardSide,
-                    marks: _showEnemyTabOnNarrow ? enemyGrid : myGrid,
-                    ships: _showEnemyTabOnNarrow ? enemySunkShips : myShips,
-                    eInkMode: widget.eInkMode,
-                    lastShot: lastShot,
-                    onCellTap: (_showEnemyTabOnNarrow && isMyTurn && !isGameOver)
-                        ? fireAt
-                        : null,
-                  ),
-                ),
+              const SizedBox(height: 2),
+              _InteractiveBattleshipBoard(
+                side: enemySide,
+                marks: enemyGrid,
+                ships: enemySunkShips,
+                eInkMode: widget.eInkMode,
+                lastShot: lastShot,
+                onCellTap: (isMyTurn && !isGameOver) ? fireAt : null,
+              ),
+              const SizedBox(height: 6),
+              const Text(
+                'Моё поле',
+                style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
+              ),
+              const SizedBox(height: 2),
+              _InteractiveBattleshipBoard(
+                side: mySide,
+                marks: myGrid,
+                ships: myShips,
+                eInkMode: widget.eInkMode,
+                lastShot: lastShot,
+                onCellTap: null,
               ),
             ],
           ),
         );
       },
-    );
-  }
-}
-
-class _TabButton extends StatelessWidget {
-  const _TabButton({
-    required this.label,
-    required this.selected,
-    required this.eInkMode,
-    required this.onTap,
-  });
-
-  final String label;
-  final bool selected;
-  final bool eInkMode;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    return InkWell(
-      onTap: onTap,
-      child: Container(
-        padding: const EdgeInsets.symmetric(vertical: 10),
-        alignment: Alignment.center,
-        decoration: BoxDecoration(
-          color: selected
-              ? (eInkMode
-                  ? AppTheme.eInkForeground
-                  : Theme.of(context).colorScheme.primary)
-              : (eInkMode ? AppTheme.eInkBackground : Colors.white),
-          borderRadius: BorderRadius.circular(8),
-          border: Border.all(
-            color: eInkMode ? AppTheme.eInkForeground : AppTheme.standardBorder,
-            width: eInkMode ? 2 : 1,
-          ),
-        ),
-        child: Text(
-          label,
-          style: TextStyle(
-            fontWeight: FontWeight.w700,
-            color: selected ? Colors.white : Colors.black,
-          ),
-        ),
-      ),
     );
   }
 }
@@ -555,8 +513,8 @@ class _InteractiveBattleshipBoard extends StatelessWidget {
         height: side,
         decoration: BoxDecoration(
           border: Border.all(
-            color: eInkMode ? Colors.black : const Color(0xFF455A64),
-            width: 2,
+            color: eInkMode ? Colors.black : const Color(0xFF37474F),
+            width: eInkMode ? 2 : 1.5,
           ),
         ),
         child: CustomPaint(
