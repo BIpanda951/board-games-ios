@@ -1,0 +1,20 @@
+import '../core/models/game_type.dart';
+import 'battleship/battleship_engine.dart';
+import 'checkers/checkers_engine.dart';
+import 'chess/chess_engine.dart';
+import 'game_engine.dart';
+import 'poker/poker_engine.dart';
+
+/// Фабрика авторитетных движков для всех четырёх игр.
+GameEngine createGameEngine(GameType type) {
+  switch (type) {
+    case GameType.chess:
+      return ChessEngine();
+    case GameType.checkers:
+      return CheckersEngine();
+    case GameType.battleship:
+      return BattleshipEngine();
+    case GameType.poker:
+      return PokerEngine();
+  }
+}

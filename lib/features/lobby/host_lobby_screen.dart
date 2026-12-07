@@ -1,0 +1,275 @@
+import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
+
+import '../../core/models/game_type.dart';
+import '../../core/settings/settings_controller.dart';
+import '../../core/theme/app_theme.dart';
+import '../../core/theme/eink_route.dart';
+import '../../network/session/game_session_controller.dart';
+import '../game_shell/game_screen.dart';
+
+/// Экран ожидания хоста: выбор игры, статус гостя и мелкий IP:порт внизу.
+class HostLobbyScreen extends StatefulWidget {
+  const HostLobbyScreen({super.key});
+
+  @override
+  State<HostLobbyScreen> createState() => _HostLobbyScreenState();
+}
+
+class _HostLobbyScreenState extends State<HostLobbyScreen> {
+  bool _navigatedToGame = false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final session = context.watch<GameSessionController>();
+    if (!_navigatedToGame && session.phase == SessionPhase.inGame) {
+      _navigatedToGame = true;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) {
+          return;
+        }
+        final eInk = context.read<SettingsController>().eInkMode;
+        Navigator.of(context)
+            .push(buildAppRoute<void>(const GameScreen(), eInkMode: eInk))
+            .then((_) {
+          _navigatedToGame = false;
+        });
+      });
+    }
+  }
+
+  Future<void> _leaveLobby() async {
+    final session = context.read<GameSessionController>();
+    await session.leaveRoom();
+    if (mounted) {
+      Navigator.of(context).pop();
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final session = context.watch<GameSessionController>();
+    final eInk = context.watch<SettingsController>().eInkMode;
+    final ipText = session.localIp != null
+        ? '${session.localIp}:${session.port}'
+        : 'порт ${session.port}';
+
+    return PopScope(
+      canPop: false,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) {
+          _leaveLobby();
+        }
+      },
+      child: Scaffold(
+        appBar: AppBar(
+          title: const Text('Игровой стол (Хост)'),
+          leading: IconButton(
+            icon: const Icon(Icons.arrow_back),
+            onPressed: _leaveLobby,
+          ),
+        ),
+        body: SafeArea(
+          child: Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 680),
+              child: Padding(
+                padding: const EdgeInsets.all(16),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: <Widget>[
+                    _GuestStatusCard(
+                      guestConnected: session.guestConnected,
+                      guestName: session.guestName,
+                      reconnectSecondsLeft: session.reconnectSecondsLeft,
+                      eInkMode: eInk,
+                    ),
+                    const SizedBox(height: 16),
+                    Text(
+                      'Выберите игру',
+                      style: Theme.of(context).textTheme.titleLarge,
+                    ),
+                    const SizedBox(height: 10),
+                    Expanded(
+                      child: ListView.separated(
+                        itemCount: GameType.values.length,
+                        separatorBuilder: (_, _) => const SizedBox(height: 10),
+                        itemBuilder: (context, index) {
+                          final game = GameType.values[index];
+                          final selected = session.selectedGame == game;
+                          return _GameSelectTile(
+                            game: game,
+                            selected: selected,
+                            eInkMode: eInk,
+                            onTap: () => session.selectGame(game),
+                          );
+                        },
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    SizedBox(
+                      height: 54,
+                      child: FilledButton(
+                        onPressed: session.guestConnected
+                            ? () => session.startGame()
+                            : null,
+                        child: Text(
+                          session.guestConnected
+                              ? 'Начать игру: ${session.selectedGame.russianTitle}'
+                              : 'Ожидание подключения второго игрока...',
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+                    Text(
+                      'Адрес стола (если потребуется ручной ввод): $ipText',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(
+                        fontSize: 12,
+                        color: eInk
+                            ? AppTheme.eInkForeground
+                            : Colors.black54,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _GuestStatusCard extends StatelessWidget {
+  const _GuestStatusCard({
+    required this.guestConnected,
+    required this.guestName,
+    required this.reconnectSecondsLeft,
+    required this.eInkMode,
+  });
+
+  final bool guestConnected;
+  final String guestName;
+  final int? reconnectSecondsLeft;
+  final bool eInkMode;
+
+  @override
+  Widget build(BuildContext context) {
+    final String title;
+    final IconData icon;
+    if (guestConnected) {
+      title = 'Игрок подключён: $guestName';
+      icon = Icons.check_circle_outline;
+    } else if (reconnectSecondsLeft != null) {
+      title =
+          'Соперник отключился. Ожидание переподключения: $reconnectSecondsLeft с';
+      icon = Icons.wifi_off;
+    } else {
+      title = 'Стол открыт в сети Wi-Fi. Ожидание второго игрока...';
+      icon = Icons.wifi_tethering;
+    }
+
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: guestConnected && eInkMode
+            ? AppTheme.eInkDarkSquare
+            : (eInkMode ? AppTheme.eInkBackground : Colors.white),
+        borderRadius: BorderRadius.circular(8),
+        border: Border.all(
+          color: eInkMode ? AppTheme.eInkForeground : AppTheme.standardBorder,
+          width: eInkMode ? 2 : 1,
+        ),
+      ),
+      child: Row(
+        children: <Widget>[
+          Icon(icon),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Text(
+              title,
+              style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 15),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _GameSelectTile extends StatelessWidget {
+  const _GameSelectTile({
+    required this.game,
+    required this.selected,
+    required this.eInkMode,
+    required this.onTap,
+  });
+
+  final GameType game;
+  final bool selected;
+  final bool eInkMode;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final bgColor = selected
+        ? (eInkMode
+            ? AppTheme.eInkDarkSquare
+            : Theme.of(context).colorScheme.primary.withValues(alpha: 0.12))
+        : (eInkMode ? AppTheme.eInkBackground : Colors.white);
+
+    final borderColor = selected
+        ? (eInkMode
+            ? AppTheme.eInkForeground
+            : Theme.of(context).colorScheme.primary)
+        : (eInkMode ? AppTheme.eInkForeground : AppTheme.standardBorder);
+
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(8),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+        decoration: BoxDecoration(
+          color: bgColor,
+          borderRadius: BorderRadius.circular(8),
+          border: Border.all(
+            color: borderColor,
+            width: selected || eInkMode ? 2 : 1,
+          ),
+        ),
+        child: Row(
+          children: <Widget>[
+            Icon(
+              selected
+                  ? Icons.radio_button_checked
+                  : Icons.radio_button_unchecked,
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: <Widget>[
+                  Text(
+                    game.russianTitle,
+                    style: const TextStyle(
+                      fontSize: 16,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    game.russianDescription,
+                    style: const TextStyle(fontSize: 13),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
