@@ -11,6 +11,7 @@ import '../../games/battleship/battleship_view.dart';
 import '../../games/checkers/checkers_view.dart';
 import '../../games/chess/chess_view.dart';
 import '../../games/durak/durak_view.dart';
+import '../../games/munchkin/munchkin_view.dart';
 import '../../games/poker/poker_view.dart';
 import '../../games/uno101/uno101_view.dart';
 import '../../network/session/game_session_controller.dart';
@@ -357,6 +358,14 @@ class _GameScreenState extends State<GameScreen> {
         );
       case GameType.uno101:
         return Uno101View(
+          snapshot: snapshot,
+          eInkMode: eInk,
+          myName: safeMy,
+          opponentName: safeOpp,
+          onAction: session.sendGameAction,
+        );
+      case GameType.munchkin:
+        return MunchkinView(
           snapshot: snapshot,
           eInkMode: eInk,
           myName: safeMy,

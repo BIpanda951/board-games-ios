@@ -25,6 +25,11 @@ enum GameType {
     'uno101',
     'UNO и 101',
     'Официальное UNO (108 карт) или классическое «101» (36 карт)',
+  ),
+  munchkin(
+    'munchkin',
+    'Манчкин',
+    'Полная 2D-версия: 168 карт, классы, расы, бои и шмотки',
   );
 
   const GameType(this.wireName, this.russianTitle, this.russianDescription);

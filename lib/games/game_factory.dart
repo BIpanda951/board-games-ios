@@ -5,6 +5,7 @@ import 'chess/chess_engine.dart';
 import 'durak/durak_engine.dart';
 import 'durak/durak_models.dart';
 import 'game_engine.dart';
+import 'munchkin/munchkin_engine.dart';
 import 'poker/poker_engine.dart';
 import 'uno101/uno101_engine.dart';
 import 'uno101/uno101_models.dart';
@@ -35,5 +36,7 @@ GameEngine createGameEngine(
     case GameType.uno101:
       final variant = Uno101Variant.fromWire(options['unoVariant'] as String?);
       return Uno101Engine(variant: variant);
+    case GameType.munchkin:
+      return MunchkinEngine();
   }
 }
