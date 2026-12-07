@@ -2,8 +2,12 @@ import '../core/models/game_type.dart';
 import 'battleship/battleship_engine.dart';
 import 'checkers/checkers_engine.dart';
 import 'chess/chess_engine.dart';
+import 'durak/durak_engine.dart';
+import 'durak/durak_models.dart';
 import 'game_engine.dart';
 import 'poker/poker_engine.dart';
+import 'uno101/uno101_engine.dart';
+import 'uno101/uno101_models.dart';
 
 /// Фабрика авторитетных движков для всех поддерживаемых игр.
 GameEngine createGameEngine(
@@ -24,5 +28,12 @@ GameEngine createGameEngine(
         initialStack: stack,
         blindIncreaseHands: blindIncrease,
       );
+    case GameType.durak:
+      final mode = DurakMode.fromWire(options['durakMode'] as String?);
+      final deckSize = (options['durakDeckSize'] as int?) ?? 36;
+      return DurakEngine(mode: mode, deckSize: deckSize);
+    case GameType.uno101:
+      final variant = Uno101Variant.fromWire(options['unoVariant'] as String?);
+      return Uno101Engine(variant: variant);
   }
 }

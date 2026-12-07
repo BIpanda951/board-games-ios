@@ -15,6 +15,16 @@ enum GameType {
     'poker',
     'Покер (Холдем)',
     'Техасский холдем Heads-Up 1 на 1 с олл-инами и дележом банка',
+  ),
+  durak(
+    'durak',
+    'Дурак',
+    'Подкидной и Переводной, колода 24 или 36 карт',
+  ),
+  uno101(
+    'uno101',
+    'UNO и 101',
+    'Официальное UNO (108 карт) или классическое «101» (36 карт)',
   );
 
   const GameType(this.wireName, this.russianTitle, this.russianDescription);

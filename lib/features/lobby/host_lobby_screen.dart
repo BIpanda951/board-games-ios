@@ -8,7 +8,7 @@ import '../../core/theme/eink_route.dart';
 import '../../network/session/game_session_controller.dart';
 import '../game_shell/game_screen.dart';
 
-/// Экран ожидания хоста: выбор игры, статус гостя и мелкий IP:порт внизу.
+/// Экран ожидания хоста: выбор игры, настроек режима, статус гостя и IP:порт.
 class HostLobbyScreen extends StatefulWidget {
   const HostLobbyScreen({super.key});
 
@@ -75,7 +75,7 @@ class _HostLobbyScreenState extends State<HostLobbyScreen> {
             child: ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 680),
               child: Padding(
-                padding: const EdgeInsets.all(16),
+                padding: const EdgeInsets.all(14),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: <Widget>[
@@ -85,16 +85,16 @@ class _HostLobbyScreenState extends State<HostLobbyScreen> {
                       reconnectSecondsLeft: session.reconnectSecondsLeft,
                       eInkMode: eInk,
                     ),
-                    const SizedBox(height: 16),
+                    const SizedBox(height: 12),
                     Text(
                       'Выберите игру',
                       style: Theme.of(context).textTheme.titleLarge,
                     ),
-                    const SizedBox(height: 10),
+                    const SizedBox(height: 8),
                     Expanded(
                       child: ListView.separated(
                         itemCount: GameType.values.length,
-                        separatorBuilder: (_, _) => const SizedBox(height: 10),
+                        separatorBuilder: (_, _) => const SizedBox(height: 8),
                         itemBuilder: (context, index) {
                           final game = GameType.values[index];
                           final selected = session.selectedGame == game;
@@ -108,16 +108,32 @@ class _HostLobbyScreenState extends State<HostLobbyScreen> {
                       ),
                     ),
                     if (session.selectedGame == GameType.poker) ...<Widget>[
-                      const SizedBox(height: 10),
+                      const SizedBox(height: 8),
                       _PokerLobbyOptions(
                         options: session.gameOptions,
                         eInkMode: eInk,
                         onOptionChanged: session.setGameOption,
                       ),
                     ],
-                    const SizedBox(height: 12),
+                    if (session.selectedGame == GameType.durak) ...<Widget>[
+                      const SizedBox(height: 8),
+                      _DurakLobbyOptions(
+                        options: session.gameOptions,
+                        eInkMode: eInk,
+                        onOptionChanged: session.setGameOption,
+                      ),
+                    ],
+                    if (session.selectedGame == GameType.uno101) ...<Widget>[
+                      const SizedBox(height: 8),
+                      _Uno101LobbyOptions(
+                        options: session.gameOptions,
+                        eInkMode: eInk,
+                        onOptionChanged: session.setGameOption,
+                      ),
+                    ],
+                    const SizedBox(height: 10),
                     SizedBox(
-                      height: 54,
+                      height: 50,
                       child: FilledButton(
                         onPressed: session.guestConnected
                             ? () => session.startGame()
@@ -129,7 +145,7 @@ class _HostLobbyScreenState extends State<HostLobbyScreen> {
                         ),
                       ),
                     ),
-                    const SizedBox(height: 10),
+                    const SizedBox(height: 8),
                     Text(
                       'Адрес стола (если потребуется ручной ввод): $ipText',
                       textAlign: TextAlign.center,
@@ -181,7 +197,7 @@ class _GuestStatusCard extends StatelessWidget {
     }
 
     return Container(
-      padding: const EdgeInsets.all(14),
+      padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
         color: guestConnected && eInkMode
             ? AppTheme.eInkDarkSquare
@@ -195,11 +211,11 @@ class _GuestStatusCard extends StatelessWidget {
       child: Row(
         children: <Widget>[
           Icon(icon),
-          const SizedBox(width: 12),
+          const SizedBox(width: 10),
           Expanded(
             child: Text(
               title,
-              style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 15),
+              style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 14),
             ),
           ),
         ],
@@ -239,7 +255,7 @@ class _GameSelectTile extends StatelessWidget {
       onTap: onTap,
       borderRadius: BorderRadius.circular(8),
       child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
         decoration: BoxDecoration(
           color: bgColor,
           borderRadius: BorderRadius.circular(8),
@@ -255,7 +271,7 @@ class _GameSelectTile extends StatelessWidget {
                   ? Icons.radio_button_checked
                   : Icons.radio_button_unchecked,
             ),
-            const SizedBox(width: 12),
+            const SizedBox(width: 10),
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -263,14 +279,14 @@ class _GameSelectTile extends StatelessWidget {
                   Text(
                     game.russianTitle,
                     style: const TextStyle(
-                      fontSize: 16,
+                      fontSize: 15,
                       fontWeight: FontWeight.w700,
                     ),
                   ),
                   const SizedBox(height: 2),
                   Text(
                     game.russianDescription,
-                    style: const TextStyle(fontSize: 13),
+                    style: const TextStyle(fontSize: 12),
                   ),
                 ],
               ),
@@ -301,7 +317,7 @@ class _PokerLobbyOptions extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.all(10),
       decoration: BoxDecoration(
-        color: eInkMode ? Colors.white : const Color(0xFFFFFFFF),
+        color: Colors.white,
         borderRadius: BorderRadius.circular(6),
         border: Border.all(
           color: eInkMode ? Colors.black : AppTheme.standardBorder,
@@ -315,7 +331,7 @@ class _PokerLobbyOptions extends StatelessWidget {
             'Настройки покера:',
             style: TextStyle(fontWeight: FontWeight.w700, fontSize: 13),
           ),
-          const SizedBox(height: 6),
+          const SizedBox(height: 4),
           Wrap(
             spacing: 6,
             runSpacing: 4,
@@ -330,7 +346,7 @@ class _PokerLobbyOptions extends StatelessWidget {
                 ),
             ],
           ),
-          const SizedBox(height: 6),
+          const SizedBox(height: 4),
           Wrap(
             spacing: 6,
             runSpacing: 4,
@@ -348,6 +364,117 @@ class _PokerLobbyOptions extends StatelessWidget {
                   onSelected: (_) => onOptionChanged('blindIncreaseHands', b.$1),
                 ),
             ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _DurakLobbyOptions extends StatelessWidget {
+  const _DurakLobbyOptions({
+    required this.options,
+    required this.eInkMode,
+    required this.onOptionChanged,
+  });
+
+  final Map<String, dynamic> options;
+  final bool eInkMode;
+  final void Function(String key, dynamic value) onOptionChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final mode = (options['durakMode'] as String?) ?? 'throw_in';
+    final deckSize = (options['durakDeckSize'] as int?) ?? 36;
+
+    return Container(
+      padding: const EdgeInsets.all(10),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(6),
+        border: Border.all(
+          color: eInkMode ? Colors.black : AppTheme.standardBorder,
+          width: eInkMode ? 2 : 1,
+        ),
+      ),
+      child: Wrap(
+        spacing: 6,
+        runSpacing: 4,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        children: <Widget>[
+          const Text(
+            'Дурак:',
+            style: TextStyle(fontWeight: FontWeight.w700, fontSize: 13),
+          ),
+          ChoiceChip(
+            label: const Text('Подкидной'),
+            selected: mode == 'throw_in',
+            onSelected: (_) => onOptionChanged('durakMode', 'throw_in'),
+          ),
+          ChoiceChip(
+            label: const Text('Переводной'),
+            selected: mode == 'transfer',
+            onSelected: (_) => onOptionChanged('durakMode', 'transfer'),
+          ),
+          ChoiceChip(
+            label: const Text('36 карт'),
+            selected: deckSize == 36,
+            onSelected: (_) => onOptionChanged('durakDeckSize', 36),
+          ),
+          ChoiceChip(
+            label: const Text('24 карты'),
+            selected: deckSize == 24,
+            onSelected: (_) => onOptionChanged('durakDeckSize', 24),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _Uno101LobbyOptions extends StatelessWidget {
+  const _Uno101LobbyOptions({
+    required this.options,
+    required this.eInkMode,
+    required this.onOptionChanged,
+  });
+
+  final Map<String, dynamic> options;
+  final bool eInkMode;
+  final void Function(String key, dynamic value) onOptionChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final variant = (options['unoVariant'] as String?) ?? 'uno';
+
+    return Container(
+      padding: const EdgeInsets.all(10),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(6),
+        border: Border.all(
+          color: eInkMode ? Colors.black : AppTheme.standardBorder,
+          width: eInkMode ? 2 : 1,
+        ),
+      ),
+      child: Wrap(
+        spacing: 6,
+        runSpacing: 4,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        children: <Widget>[
+          const Text(
+            'Режим:',
+            style: TextStyle(fontWeight: FontWeight.w700, fontSize: 13),
+          ),
+          ChoiceChip(
+            label: const Text('UNO (108 карт)'),
+            selected: variant == 'uno',
+            onSelected: (_) => onOptionChanged('unoVariant', 'uno'),
+          ),
+          ChoiceChip(
+            label: const Text('101 (36 карт)'),
+            selected: variant == '101',
+            onSelected: (_) => onOptionChanged('unoVariant', '101'),
           ),
         ],
       ),
