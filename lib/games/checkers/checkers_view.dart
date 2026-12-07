@@ -186,7 +186,7 @@ class _CheckersViewState extends State<CheckersView> {
 
     return LayoutBuilder(
       builder: (context, constraints) {
-        const hudReserve = 128.0;
+        const hudReserve = 148.0;
         final boardSide = math.max(
           180.0,
           math.min(constraints.maxWidth - 8, constraints.maxHeight - hudReserve),

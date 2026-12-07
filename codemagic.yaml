@@ -1,0 +1,27 @@
+workflows:
+  ios-workflow:
+    name: iOS Unsigned IPA (Sideloadly)
+    instance_type: mac_mini_m2
+    max_build_duration: 60
+    environment:
+      flutter: stable
+      xcode: latest
+      cocoapods: default
+    scripts:
+      - name: Получение зависимостей Flutter
+        script: |
+          flutter pub get
+      - name: Установка CocoaPods
+        script: |
+          cd ios && pod install && cd ..
+      - name: Сборка неподписанного iOS-приложения
+        script: |
+          flutter build ios --release --no-codesign
+      - name: Упаковка в Runner.ipa (Sideloadly)
+        script: |
+          rm -rf Payload Runner.ipa
+          mkdir -p Payload
+          cp -r build/ios/iphoneos/Runner.app Payload/
+          zip -r Runner.ipa Payload
+    artifacts:
+      - Runner.ipa

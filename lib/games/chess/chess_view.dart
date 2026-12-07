@@ -257,7 +257,7 @@ class _ChessViewState extends State<ChessView> {
     return LayoutBuilder(
       builder: (context, constraints) {
         // Резервируем место строго под две тонкие строки (36+36) и панель иконок (40) + отступы
-        const hudReserve = 128.0;
+        const hudReserve = 148.0;
         final boardSide = math.max(
           180.0,
           math.min(constraints.maxWidth - 8, constraints.maxHeight - hudReserve),

@@ -64,3 +64,4 @@ app.*.map.json
 build/
 *.apk
 *.ipa
+scripts/codemagic_secrets.bat
